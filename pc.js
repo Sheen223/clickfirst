@@ -28,7 +28,10 @@ export async function wipe(dir) {
 }
 
 export function makePC({ onSprite = false } = {}) {
-  let chrome, home, got, finished, onlyLook = false;
+  let chrome, home, got, finished, onlyLook = false, status = 0;
+  const mouse = (type, x, y, more = {}) => chrome.send('Input.dispatchMouseEvent', { type, x, y, ...more });
+  const settle = async () => { await sleep(700); for (let i = 0; i < 25; i++) { try { if (await Promise.race([chrome.run('document.readyState'), sleep(1000)]) !== 'loading') return; } catch {} await sleep(200); } };
+  const driving = () => { if (!onlyLook || !chrome) throw new Error('Nothing to drive.'); };
   const touch = () => { if (onlyLook) throw new Error('This PC is only allowed to look.'); };
   const giveToGuest = d => { if (onSprite) spawnSync('chown', ['-R', 'guest:guest', d]); };
   const pc = {
@@ -38,15 +41,19 @@ export function makePC({ onSprite = false } = {}) {
       home = mkdtempSync(join(tmpdir(), 'another-pc-')); got = null; finished = false;
       mkdirSync(join(home, 'downloads')); mkdirSync(join(home, 'profile')); giveToGuest(home);
       chrome = await openChrome({ profile: join(home, 'profile'), onlyLocal: !onSprite, asGuest: onSprite });
-      let status = 0, main = null, loaded = false;
+      let main = null, loaded = false; status = 0;
       chrome.on((m, p) => {
         if (m === 'Browser.downloadWillBegin') got = { name: p.suggestedFilename };
         if (m === 'Browser.downloadProgress' && p.state === 'completed') finished = true;
         if (m === 'Network.responseReceived' && p.type === 'Document' && (!main || p.frameId === main)) status = p.response.status;
         if (m === 'Page.loadEventFired') loaded = true;
+        // There is only one window here, so anything that wants a new one opens in this one.
+        if (onlyLook && m === 'Page.windowOpen' && /^https?:/.test(p.url)) chrome.send('Page.navigate', { url: p.url }).catch(() => {});
+        if (onlyLook && m === 'Target.targetCreated' && p.targetInfo.type === 'page' && p.targetInfo.openerId) chrome.raw('Target.closeTarget', { targetId: p.targetInfo.targetId }).catch(() => {});
         if (m === 'Page.javascriptDialogOpening') chrome.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
       });
       await chrome.raw('Browser.setDownloadBehavior', onlyLook ? { behavior: 'deny', eventsEnabled: true } : { behavior: 'allow', downloadPath: join(home, 'downloads'), eventsEnabled: true });
+      if (onlyLook) await chrome.raw('Target.setDiscoverTargets', { discover: true });
       main = (await chrome.send('Page.getFrameTree')).frameTree.frame.id;
       const r = await Promise.race([chrome.send('Page.navigate', { url }), sleep(25000).then(() => ({ errorText: 'too slow' }))]);
       for (let i = 0; i < 50 && !r.errorText && !status; i++) await sleep(100);
@@ -57,6 +64,11 @@ export function makePC({ onSprite = false } = {}) {
     photo: () => chrome.photo(),
     fill: (i, value) => (touch(), chrome.run(`(() => { const e = window.__F[${Number(i)}]; e.focus(); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`)),
     click: i => (touch(), chrome.run(`window.__A[${Number(i)}].click()`)),
+    // For a person driving. Real mouse taps, no keyboard.
+    async tap(x, y) { driving(); await mouse('mouseMoved', x, y); await sleep(60); await mouse('mousePressed', x, y, { button: 'left', clickCount: 1 }); await sleep(60); await mouse('mouseReleased', x, y, { button: 'left', clickCount: 1 }); await settle(); },
+    async scroll(by) { driving(); await mouse('mouseWheel', 500, 340, { deltaX: 0, deltaY: by }); await sleep(400); },
+    async back() { driving(); const h = await chrome.send('Page.getNavigationHistory'), e = h.entries[h.currentIndex - 1]; if (e && /^https?:/.test(e.url)) { await chrome.send('Page.navigateToHistoryEntry', { entryId: e.id }); await settle(); } },
+    async where() { driving(); const h = await chrome.send('Page.getNavigationHistory'); return { url: h.entries[h.currentIndex].url, status, file: got?.name || null }; },
     async download() {
       if (got && !onlyLook) for (let i = 0; i < 50 && !finished; i++) await sleep(100);
       return got;
@@ -85,7 +97,7 @@ export function farPC({ url, secret, clean }) {
     if (!r.ok) throw new Error(`other PC: ${name} gave ${r.status} ${(await r.text()).slice(0, 200)}`);
     return r.json();
   };
-  const pc = Object.fromEntries(['open', 'look', 'photo', 'fill', 'click', 'download', 'future'].map(n => [n, (...a) => call(n, a)]));
+  const pc = Object.fromEntries(['open', 'look', 'photo', 'fill', 'click', 'download', 'future', 'tap', 'scroll', 'back', 'where'].map(n => [n, (...a) => call(n, a)]));
   // Rewind to the clean snapshot. A mark left in memory is gone once it has really restarted.
   pc.close = async () => {
     await call('mark', [boot]); await call('rewind', [clean]).catch(() => {});

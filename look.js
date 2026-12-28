@@ -3,13 +3,25 @@ import { sleep } from './chrome.js';
 import { kindOf } from './brain.js';
 const SAY = { password: 'a password', card: 'a card number' };
 export async function lookAt(url, tell, pc, { brain }) {
-  const facts = { mode: 'look', asked: [], download: null, ran: false, timeline: [], real: null, story: '' }, from = new URL(url).hostname;
   tell({ type: 'say', text: 'Opening the link on another PC. I\'ll only look.' });
-  const o = await pc.open(url, true); let image = null;
+  const o = await pc.open(url, true);
+  return explain(url, tell, pc, { brain }, o);
+}
+// Reads whatever page the other PC is on now. Used after opening, and again after someone has driven.
+export async function explain(url, tell, pc, { brain }, o) {
+  const facts = { mode: 'look', asked: [], download: null, ran: false, timeline: [], real: null, story: '', drive: false }, from = new URL(url).hostname;
+  let image = null;
   try { image = await pc.photo(); tell({ type: 'screen', image }); } catch (e) { console.error(e); }
   facts.download = await pc.download();
   const end = (verdict, why) => ({ ...facts, verdict, why });
   if (facts.download) { tell({ type: 'say', text: `It tried to give me a file called ${facts.download.name}. I refused it.`, bad: true }); return end('careful', 'It hands you a file as soon as you open it. Only go on if you were expecting that file.'); }
+  facts.drive = !facts.download && o.status > 0;
+  if (o.status >= 400 && o.status !== 404 && o.status !== 410) {
+    tell({ type: 'say', text: 'The site wouldn\'t let me in.' });
+    const who = await brain.owner(from.replace(/^www\./, ''));
+    if (who?.copies) return end('careful', `The site wouldn't let me in. Its address looks like a copy of ${who.copies}, but it isn't one they normally use.`);
+    if (who?.belongs_to) return end('unknown', `The site wouldn't let me in, but ${from.replace(/^www\./, '')} is the address ${who.belongs_to} normally uses${who.what ? ` (${who.what})` : ''}. I still can't tell you if this page is safe.`);
+  }
   if (!o.ok) { tell({ type: 'say', text: 'I couldn\'t get a proper look at it.' }); return end('unknown', o.status === 404 || o.status === 410 ? 'The page isn\'t there any more.' : o.status >= 400 ? 'The site wouldn\'t let me in. Some sites block computers like this one, so that isn\'t a good or bad sign.' : 'The page didn\'t open, so I can\'t tell you anything about it.'); }
   const page = await pc.look(), at = new URL(page.url).hostname; facts.arrived = at;
   if (at.replace(/^www\./, '') !== from.replace(/^www\./, '')) tell({ type: 'say', text: `The link says ${from}, but it took me to ${at}.`, note: true });

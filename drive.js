@@ -1,0 +1,20 @@
+// Lets the person drive the other PC for a short while: tap, scroll and go back. There is no way to type.
+import { randomBytes } from 'node:crypto';
+export function startDrive(pc, { finish, onEnd, hold = 60000, limit = 120000 }) {
+  const token = randomBytes(16).toString('hex'); let ends = Date.now() + hold, claimed = false, over = false, line = Promise.resolve();
+  const end = () => { if (over) return; over = true; clearTimeout(timer); line = line.catch(() => {}).then(onEnd); };
+  let timer = setTimeout(end, hold);
+  const num = (v, lo, hi) => { v = Number(v); if (!Number.isFinite(v)) throw new Error('bad number'); return Math.min(hi, Math.max(lo, v)); };
+  const orders = { start: () => {}, shot: () => {}, tap: o => pc.tap(num(o.x, 0, 999), num(o.y, 0, 679)), scroll: o => pc.scroll(num(o.by, -2000, 2000)), back: () => pc.back() };
+  return {
+    token,
+    act(o) {
+      if (over || Date.now() > ends) { end(); return Promise.resolve(null); }
+      if (o.do !== 'done' && !Object.hasOwn(orders, o.do)) return Promise.reject(new Error('unknown order'));
+      if (!claimed && o.do !== 'done') { claimed = true; ends = Date.now() + limit; clearTimeout(timer); timer = setTimeout(end, limit + 5000); }
+      if (o.do === 'done') { const last = line.catch(() => {}).then(() => o.quick ? null : finish()); over = true; clearTimeout(timer); line = last.catch(() => {}).then(onEnd); return last.then(r => r || { ended: true }); }
+      const next = line.catch(() => {}).then(async () => { await orders[o.do](o); return { image: await pc.photo(), ...(await pc.where()), left: Math.max(0, Math.round((ends - Date.now()) / 1000)) }; });
+      line = next; return next;
+    }
+  };
+}

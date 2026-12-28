@@ -30,8 +30,13 @@ const LOOK = `You are looking at a website for someone who is not technical and 
 "address_fits": does the web address belong to that company or organisation? "yes" if you know it does, or if the site's name and address plainly match and it does not claim to be a different well-known organisation. "no" only if it presents itself as a well-known organisation and the address is not one that organisation uses. Otherwise "unsure".
 "story": at most 2 short sentences: what this page is, and what it wants the visitor to do. No advice, no verdict.`;
 
+const OWNER = `A website refused a visit, so only its address is known. ${PAGE_RULE}
+"belongs_to": the well-known company or organisation that normally uses this exact address, at most 4 words, or "" if you do not already recognise it.
+"copies": if the address imitates a well-known company but is not one that company uses, that company's name, otherwise "".
+"what": what that company does, at most 5 words, or "".`;
+
 export function makeBrain(conf, exa) {
-  if (!conf) return { decide: async (p, d) => rules(p, d), story: async () => ({ story: '', wanted: '' }), real: async () => null, look: async () => null };
+  if (!conf) return { decide: async (p, d) => rules(p, d), story: async () => ({ story: '', wanted: '' }), real: async () => null, look: async () => null, owner: async () => null };
   const { url, model = 'gpt-6-luna', cap, ledger, priceIn = 0.10, priceOut = 0.50 } = conf;
   const spent = () => existsSync(ledger) ? JSON.parse(readFileSync(ledger, 'utf8')).usd : 0;
   async function ask(name, schema, system, data, image) {
@@ -48,11 +53,27 @@ export function makeBrain(conf, exa) {
     if (j.status !== 'completed' || !out) throw new Error('OpenAI gave no usable answer');
     return JSON.parse(out.text);
   }
+  async function search(body) {
+    const used = existsSync(exa.ledger) ? JSON.parse(readFileSync(exa.ledger, 'utf8')).searches : 0;
+    if (!(used < exa.cap)) throw new Error('Exa limit reached');
+    writeFileSync(exa.ledger, JSON.stringify({ searches: used + 1 }));
+    const r = await fetch(exa.url + '/search', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify({ type: 'auto', numResults: 8, moderation: true, ...body }) });
+    if (!r.ok) throw new Error(`Exa ${r.status} ${(await r.text()).slice(0, 300)}`);
+    return (await r.json()).results.flatMap(x => { try { const u = new URL(x.url); return u.protocol === 'https:' ? [{ title: tidy(x.title || '', 100), host: u.hostname, site: u.hostname.replace(/^www\./, ''), url: u.href }] : []; } catch { return []; } });
+  }
   const tidy = (s, n) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
   return {
     async look(page, address, image) {
       try { const a = await ask('look', obj({ says_it_is: str, address_fits: { type: 'string', enum: ['yes', 'no', 'unsure'] }, story: str }), LOOK, { address, title: page.title, text: page.text, boxes: page.fields.map(f => f.label), buttons: page.actions.slice(0, 15).map(b => b.text) }, image); return { ...a, says_it_is: tidy(a.says_it_is, 50), story: tidy(a.story, 320) }; }
       catch (e) { console.error(e); return null; }
+    },
+    // For a site that won't let us in: whose address is it?
+    async owner(address) {
+      try {
+        let found = []; if (exa) try { found = await search({ query: address + ' official website' }); } catch (e) { console.error(e); }
+        const a = await ask('owner', obj({ belongs_to: str, copies: str, what: str }), OWNER, { address, search_results: found.map(x => ({ title: x.title, site: x.site })) });
+        return { belongs_to: tidy(a.belongs_to, 40), copies: tidy(a.copies, 40), what: tidy(a.what, 50) };
+      } catch (e) { console.error(e); return null; }
     },
     async decide(page, done, trail) {
       const buttons = fresh(page, done), boxes = page.fields.filter(f => !f.filled);
@@ -75,13 +96,7 @@ export function makeBrain(conf, exa) {
     async real(wanted, badLink) {
       if (!exa || !wanted) return null;
       try {
-        const used = existsSync(exa.ledger) ? JSON.parse(readFileSync(exa.ledger, 'utf8')).searches : 0;
-        if (!(used < exa.cap)) throw new Error('Exa limit reached');
-        writeFileSync(exa.ledger, JSON.stringify({ searches: used + 1 }));
-        const bad = new URL(badLink).hostname;
-        const r = await fetch(exa.url + '/search', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify({ query: wanted + ' official website', type: 'auto', numResults: 8, moderation: true, excludeDomains: [bad] }) });
-        if (!r.ok) throw new Error(`Exa ${r.status} ${(await r.text()).slice(0, 300)}`);
-        const found = (await r.json()).results.flatMap(x => { try { const u = new URL(x.url); return u.protocol === 'https:' && u.hostname !== bad ? [{ title: tidy(x.title || '', 100), site: u.hostname.replace(/^www\./, ''), url: u.href }] : []; } catch { return []; } });
+        const bad = new URL(badLink).hostname, found = (await search({ query: wanted + ' official website', excludeDomains: [bad] })).filter(x => x.host !== bad);
         const a = await ask('pick', obj({ pick: { type: 'integer' }, name: str }), PICK, { wanted, results: found.map((x, i) => ({ i, title: x.title, site: x.site })) }), hit = found[a.pick];
         return hit ? { wanted, name: tidy(a.name, 40), site: hit.site, url: hit.url } : null;
       } catch (e) { console.error(e); return null; }

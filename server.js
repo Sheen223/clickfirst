@@ -5,7 +5,8 @@ import { createServer } from 'node:http';
 import { makeBrain } from './brain.js';
 import { clickFirst } from './clicker.js';
 import { sortLink } from './links.js';
-import { lookAt } from './look.js';
+import { startDrive } from './drive.js';
+import { explain, lookAt } from './look.js';
 import { farPC, makePC } from './pc.js';
 import { PAGES } from './practice/pages.js';
 const here = p => new URL(p, import.meta.url), CONF = '/etc/clickfirst.json';
@@ -17,7 +18,8 @@ const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHas
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
 const brain = makeBrain(conf.openai, conf.exa);
-let busy = false;
+let busy = false, drive = null;
+const wipe = async pc => { drive = null; try { await pc.close(); busy = false; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
 
 createServer(async (q, r) => {
   const path = q.url.split('?')[0], json = (code, v) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(v)); }, no = (code, error) => json(code, { error });
@@ -25,10 +27,15 @@ createServer(async (q, r) => {
   if (path.startsWith('/practice/')) { q.resume(); r.writeHead(PAGES[path] ? 200 : 404, html); return r.end(PAGES[path] || 'Not found'); }
   if (q.method === 'GET' && path === '/') { r.writeHead(200, html); return r.end(readFileSync(here('./public/index.html'))); }
   if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real });
-  if (q.method !== 'POST' || path !== '/click') { r.writeHead(404); return r.end(); }
+  if (q.method !== 'POST' || (path !== '/click' && path !== '/drive')) { r.writeHead(404); return r.end(); }
   if (q.headers['content-type'] !== 'application/json') return no(415, 'Send JSON.');
   if (!right(q)) return no(401, 'That password isn\'t right.');
   let body = ''; for await (const c of q) { body += c; if (body.length > 5000) return no(413, 'That link is too long.'); }
+  if (path === '/drive') {
+    let o; try { o = JSON.parse(body); } catch { return no(400, 'Send JSON.'); }
+    if (!drive || o.token !== drive.token) return no(410, 'That PC has been wiped.');
+    try { const v = await drive.act(o); return v ? json(200, v) : no(410, 'Time\'s up. That PC is being wiped.'); } catch (e) { console.error(e); return no(500, 'That didn\'t work. Try again.'); }
+  }
   let link; try { link = sortLink(JSON.parse(body).url, { origin, real: onSprite && conf.real === true }); } catch { return no(400, 'That doesn\'t look like a link.'); }
   if (link.error) return no(link.code, link.error);
   if (busy) return no(429, 'The other PC is busy. Try again in a moment.');
@@ -37,6 +44,11 @@ createServer(async (q, r) => {
   let last;
   try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
+  // A real page stays open for a minute, in case the person wants to drive.
+  if (last.drive) {
+    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say') said.push(m); }, pc, { brain }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
+    tell({ ...last, drive: drive.token }); return r.end();
+  }
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.
   if (onSprite) { tell(last); r.end(); }
   let clean = false;

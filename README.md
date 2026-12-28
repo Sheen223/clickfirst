@@ -21,6 +21,8 @@ Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app
 | Checks the address fits who the page says it is | No | Yes |
 | Types made-up details, runs the download, moves the date | Yes | No, it only looks |
 
+**Let me drive:** after opening a real link, you can drive the other PC yourself for two minutes. Tap the picture and it taps the same spot, so you can go deeper or prove you're human. You can't type, and downloads are still refused.
+
 ## How it's built
 
 There are two Sprites.
@@ -41,7 +43,7 @@ There are two Sprites.
 
 ## What it can't do yet
 
-- On real links it only looks at the first page. Some sites block computers like this one, and then it says it couldn't check.
+- On real links the agent only looks at the first page. After that you can drive. Some sites block computers like this one, and then it says it couldn't check.
 - It only runs the practice program included here, which is harmless and only touches made-up files.
 - It never says a link is safe. Bad pages can hide when they are being tested.
 - It misses programs that wait for days without checking the date.
@@ -61,7 +63,7 @@ Then open http://127.0.0.1:4100. To run the checks: `npm run test:server`, `npm 
 ## Put it on Fly.io
 
 1. Create both Sprites, give each a spend limit, and copy this folder to `/srv/click` on each.
-2. On `clickfirst-pc`, install Google Chrome and nftables, add a user called `guest`, and run `trust.sh` as root.
+2. On `clickfirst-pc`, install Google Chrome, nftables and some fonts (`fonts-liberation fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji`), add a user called `guest`, and run `trust.sh` as root.
 3. Write `/etc/clickfirst.json`, readable only by root, on each Sprite:
    - pc: `{"secret": "..."}`
    - web: `{"origin": "https://...", "password": "...", "real": true, "pc": {"url": "https://...", "secret": "...", "clean": "v1"}, "openai": {"url": "http://sprite.internal/v1/gateway/openai/CONNECTION_ID", "cap": 1, "ledger": "/var/lib/clickfirst-spend.json"}, "exa": {"url": "http://sprite.internal/v1/gateway/exa/CONNECTION_ID", "cap": 200, "ledger": "/var/lib/clickfirst-exa.json"}}`

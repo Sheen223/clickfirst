@@ -17,6 +17,7 @@ button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;b
 #off{position:absolute;inset:0;display:grid;place-items:center;color:#8ea3b3;padding:20px;text-align:center}
 #desk{position:absolute;inset:0;background:#2b7a78;color:#fff;padding:16px;display:none;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;align-content:start;overflow:auto}
 .file{text-align:center;font-size:12px;line-height:1.25;overflow-wrap:anywhere}.file i{display:block;width:42px;height:50px;margin:0 auto 5px;background:#fff;border:2px solid #14202b}.file.photo i{background:linear-gradient(#8fd0f5 60%,#e9cf8b 60%);width:58px}.file.new i{background:#ffd23f}.file.locked i{background:#d6291d}.file.locked{font-weight:bold}
+#drive{margin-top:14px;padding-right:8px}#drive button{padding:11px 16px;border:3px solid #14202b;background:#fff;color:#14202b;font-weight:bold;margin:0 8px 8px 0}#drive #take,#drive #stop{background:#d6291d;color:#fff}#tip{font-size:15px}.driving #shot{cursor:pointer}.driving .screen{border-color:#d6291d}.wait #shot{opacity:.75}
 .time{display:none;margin-top:16px;padding-right:8px}.time input{width:100%;accent-color:#d6291d;height:30px}.stops{position:relative;height:22px;font-size:14px}.stops span{position:absolute;white-space:nowrap;transform:translateX(-50%)}.stops span:first-child{transform:none}.stops span:last-child{transform:translateX(-100%)}
 .stand{width:34%;height:34px;margin:auto;background:#cfc6ab;border:3px solid #14202b;border-top:0}
 #end{display:none;margin-top:22px;background:#fff;border:3px solid #14202b;padding:18px 20px}#end h2{margin:0 0 8px;font-size:25px;letter-spacing:-.03em}#real{margin-top:16px;padding-top:14px;border-top:3px solid #14202b}#real a{color:#0b5c2c;font-weight:bold;font-size:20px}#real small{display:block;margin-top:4px;font-size:14px}#story{margin:0 0 12px}#story:empty{display:none}#end ul{margin:0;padding-left:20px}#end.isbad h2{color:#b01c12}
@@ -29,6 +30,7 @@ button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;b
 <p class="try" id="realnote" hidden>Real links work too. I only look at them: I don't type anything or run downloads. Don't paste private links, such as password resets.</p>
 <ol id="log" aria-live="polite"></ol></section>
 <section><div class="pc"><div class="screen"><div id="off">The other PC is waiting.</div><img id="shot" alt="What the other PC sees" hidden><div id="hand"></div><div id="desk"></div></div>
+<div id="drive" hidden><button id="take">Let me drive</button><span id="tip">Tap around this page yourself, on the other PC.</span><div id="wheel" hidden><button data-d="back">Back</button><button data-d="up">Scroll up</button><button data-d="down">Scroll down</button><button data-d="done" id="stop">I'm done</button><span id="left" role="timer"></span></div></div>
 <div class="time" id="time"><input id="day" type="range" min="0" max="3" step="1" value="0" aria-label="Move the date forward"><div class="stops" id="stops"></div></div></div><div class="stand"></div>
 <div id="end" role="status"><h2 id="verdict"></h2><p id="story"></p><div id="why"></div><div id="real" hidden></div></div></section>
 </main><script>
@@ -37,7 +39,34 @@ let line = [], result;
 fetch('/config').then(r => r.json()).then(c => { $('lock').hidden = !c.locked; $('realnote').hidden = !c.real; });
 const say = (t, bad, note) => { const li = document.createElement('li'); li.textContent = t; if (bad) li.className = 'bad'; else if (note) li.className = 'note'; $('log').append(li); };
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { $('url').value = location.origin + b.dataset.p; $('url').focus(); });
-function reset() { $('log').textContent = ''; $('desk').style.display = $('time').style.display = $('end').style.display = $('hand').style.display = 'none'; $('shot').hidden = true; $('off').style.display = 'grid'; $('off').textContent = 'Starting up...'; }
+function reset() { $('log').textContent = ''; $('desk').style.display = $('time').style.display = $('end').style.display = $('hand').style.display = 'none'; $('shot').hidden = true; $('off').style.display = 'grid'; $('off').textContent = 'Starting up...'; $('drive').hidden = true; stopDriving(); }
+let token = null, poll = null, acting = false, left = 0, clock = null, sawFile = false;
+const pic = image => { $('off').style.display = 'none'; $('shot').hidden = false; $('shot').src = 'data:image/jpeg;base64,' + image; };
+const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': encodeURIComponent($('pw').value) }, body: JSON.stringify(body) });
+function stopDriving() { clearInterval(poll); clearInterval(clock); poll = clock = null; document.body.classList.remove('driving', 'wait'); $('wheel').hidden = true; $('hand').style.display = 'none'; }
+function offerDrive(t) { token = t; $('drive').hidden = !t; $('take').hidden = false; $('wheel').hidden = true; $('tip').textContent = 'Tap around this page yourself, on the other PC. If it asks you to prove you\'re human, you can.'; }
+async function order(o, quiet) {
+  if (!token || (acting && quiet)) return; while (acting) await new Promise(r => setTimeout(r, 60));
+  acting = true; if (!quiet) document.body.classList.add('wait');
+  try {
+    const r = await post('/drive', { token, ...o }), m = await r.json();
+    if (r.status === 410) { stopDriving(); $('drive').hidden = true; token = null; say(m.error); return; }
+    if (!r.ok) { if (!quiet) say(m.error, true); return; }
+    if (m.image) { pic(m.image); left = m.left; if (m.file && !sawFile) { sawFile = true; say('It tried to give you a file called ' + m.file + '. I refused it.', true); } }
+    return m;
+  } catch { if (!quiet) say('I lost touch with the other PC.', true); }
+  finally { acting = false; document.body.classList.remove('wait'); $('hand').style.display = 'none'; }
+}
+$('take').onclick = async () => {
+  $('take').hidden = true; $('tip').textContent = 'Getting it ready...'; sawFile = false; const m = await order({ do: 'start' }); if (!m) return;
+  $('tip').textContent = 'You\'re driving. Tap the picture. You can\'t type here, so your passwords stay with you.'; $('wheel').hidden = false; document.body.classList.add('driving'); $('end').style.display = 'none';
+  const tick = () => { $('left').textContent = left + ' seconds left'; }; tick();
+  clock = setInterval(() => { left = Math.max(0, left - 1); tick(); if (left === 6) finishDriving(); }, 1000); poll = setInterval(() => order({ do: 'shot' }, true), 2000);
+};
+async function finishDriving() { if (!poll) return; stopDriving(); $('take').hidden = true; $('tip').textContent = 'Reading the page you ended on...'; const m = await order({ do: 'done' }); $('drive').hidden = true; token = null; if (m && m.type === 'done') { for (const s of m.said) say(s.text, s.bad, s.note); finish(m); } }
+$('wheel').onclick = e => { const d = e.target.dataset.d; if (d === 'done') finishDriving(); else if (d === 'back') order({ do: 'back' }); else if (d) order({ do: 'scroll', by: d === 'up' ? -450 : 450 }); };
+$('shot').onclick = e => { if (!poll) return; const b = $('shot').getBoundingClientRect(), x = (e.clientX - b.left) / b.width, y = (e.clientY - b.top) / b.height; order({ do: 'tap', x: x * 1000, y: y * 680 }); $('hand').style.cssText = `display:block;left:${x * 100}%;top:${y * 100}%`; };
+let wheelAt = 0; $('shot').addEventListener('wheel', e => { if (!poll) return; e.preventDefault(); if (Date.now() - wheelAt < 500) return; wheelAt = Date.now(); order({ do: 'scroll', by: e.deltaY > 0 ? 450 : -450 }); }, { passive: false });
 function showDay() {
   const d = line[+$('day').value], first = line[0].files; $('day').setAttribute('aria-valuetext', NAMES[d.day]);
   $('desk').replaceChildren(...d.files.map(f => { const e = document.createElement('div'); e.className = 'file' + (/^Photos\//.test(f) ? ' photo' : '') + (/\.locked$/.test(f) ? ' locked' : first.includes(f) ? '' : ' new'); e.append(document.createElement('i'), f.split('/').pop()); return e; }));
@@ -46,7 +75,7 @@ function showDay() {
 }
 $('day').oninput = showDay;
 function finish(m) {
-  result = m; $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
+  result = m; if (typeof m.drive === 'string') offerDrive(m.drive); $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
   $('verdict').textContent = { bad: 'Don\'t open this.', careful: 'Be careful with this one.', nothing: 'I saw nothing bad.', unknown: 'I couldn\'t check this.' }[m.verdict];
   $('story').textContent = m.story || '';
   $('real').hidden = m.verdict !== 'bad' && m.verdict !== 'careful'; $('real').replaceChildren();
@@ -55,16 +84,16 @@ function finish(m) {
   if (m.timeline.length) { line = m.timeline; $('day').max = line.length - 1; $('day').value = 0; $('stops').replaceChildren(...line.map((d, i) => { const s = document.createElement('span'); s.textContent = NAMES[d.day]; s.style.left = i / (line.length - 1) * 100 + '%'; return s; })); $('desk').style.display = 'grid'; $('time').style.display = 'block'; say('Slide the date to see what happens next.'); showDay(); }
 }
 $('f').onsubmit = async e => {
-  e.preventDefault(); reset(); $('go').disabled = true; let ended = false;
+  e.preventDefault(); $('go').disabled = true; let ended = false; const old = token; token = null; reset(); if (old) post('/drive', { token: old, do: 'done', quick: true }).catch(() => {});
   try {
-    const r = await fetch('/click', { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': encodeURIComponent($('pw').value) }, body: JSON.stringify({ url: $('url').value }) });
+    let r; for (let i = 0; i < 20; i++) { r = await post('/click', { url: $('url').value }); if (r.status !== 429) break; $('off').textContent = 'Wiping the other PC first. A few seconds...'; await new Promise(s => setTimeout(s, 2000)); }
     if (!r.ok) { $('off').textContent = 'The other PC is waiting.'; say((await r.json()).error, true); return; }
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
     for (;;) { const { value, done } = await reader.read(); if (done) break; buf += value; const parts = buf.split('\n'); buf = parts.pop();
       for (const p of parts) { const m = JSON.parse(p);
         if (m.type === 'say') say(m.text, m.bad, m.note);
         if (m.type === 'error') { ended = true; say(m.text, true); }
-        if (m.type === 'screen') { $('off').style.display = 'none'; $('shot').hidden = false; $('shot').src = 'data:image/jpeg;base64,' + m.image; $('hand').style.display = m.at ? 'block' : 'none'; if (m.at) { $('hand').style.left = m.at[0] / 10 + '%'; $('hand').style.top = m.at[1] / 6.8 + '%'; } }
+        if (m.type === 'screen') { pic(m.image); $('hand').style.display = m.at ? 'block' : 'none'; if (m.at) { $('hand').style.left = m.at[0] / 10 + '%'; $('hand').style.top = m.at[1] / 6.8 + '%'; } }
         if (m.type === 'done') { ended = true; finish(m); } } }
     if (!ended) say('The connection dropped. Please try again.', true);
   } catch { say('I can\'t reach the other PC. Is the program still running?', true); }
