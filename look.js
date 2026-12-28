@@ -1,0 +1,29 @@
+// Looks at a real website without touching anything on it.
+import { sleep } from './chrome.js';
+import { kindOf } from './brain.js';
+const SAY = { password: 'a password', card: 'a card number' };
+export async function lookAt(url, tell, pc, { brain }) {
+  const facts = { mode: 'look', asked: [], download: null, ran: false, timeline: [], real: null, story: '' }, from = new URL(url).hostname;
+  tell({ type: 'say', text: 'Opening the link on another PC. I\'ll only look.' });
+  const o = await pc.open(url, true); let image = null;
+  try { image = await pc.photo(); tell({ type: 'screen', image }); } catch (e) { console.error(e); }
+  facts.download = await pc.download();
+  const end = (verdict, why) => ({ ...facts, verdict, why });
+  if (facts.download) { tell({ type: 'say', text: `It tried to give me a file called ${facts.download.name}. I refused it.`, bad: true }); return end('careful', 'It hands you a file as soon as you open it. Only go on if you were expecting that file.'); }
+  if (!o.ok) { tell({ type: 'say', text: 'I couldn\'t get a proper look at it.' }); return end('unknown', o.status === 404 || o.status === 410 ? 'The page isn\'t there any more.' : o.status >= 400 ? 'The site wouldn\'t let me in. Some sites block computers like this one, so that isn\'t a good or bad sign.' : 'The page didn\'t open, so I can\'t tell you anything about it.'); }
+  const page = await pc.look(), at = new URL(page.url).hostname; facts.arrived = at;
+  if (at.replace(/^www\./, '') !== from.replace(/^www\./, '')) tell({ type: 'say', text: `The link says ${from}, but it took me to ${at}.`, note: true });
+  for (const k of new Set(page.fields.map(kindOf))) if (SAY[k]) { facts.asked.push(k); tell({ type: 'say', text: `It asks for ${SAY[k]}. I left it empty.`, bad: true }); }
+  const a = await brain.look(page, at, image);
+  if (!a) { tell({ type: 'say', text: 'My AI helper isn\'t answering, so I can\'t explain this page.' }); return facts.asked.length ? end(...judgeLook(facts, 'unsure')) : end('unknown', 'I opened it, but I couldn\'t work out what it is.'); }
+  facts.story = a.story;
+  if (a.address_fits === 'no') tell({ type: 'say', text: `It says it's ${a.says_it_is}, but ${at} doesn't look like their address.`, bad: true });
+  return end(...judgeLook(facts, a.address_fits));
+}
+// Plain code decides. The AI only answers one question: does the address fit who the page says it is?
+export function judgeLook({ asked }, fits) {
+  if (fits === 'no' && asked.length) return ['bad', 'It asks for private details on an address that doesn\'t match who it says it is.'];
+  if (fits === 'no') return ['careful', 'The address doesn\'t match who it says it is.'];
+  if (asked.length) return ['careful', `It asks for ${asked.map(k => SAY[k]).join(' and ')}. Real sites do that too, so check the address and only go on if you meant to come here.`];
+  return ['nothing', 'I only looked at the first page. That doesn\'t prove it\'s safe.'];
+}

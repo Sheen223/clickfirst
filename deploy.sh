@@ -1,7 +1,7 @@
 #!/bin/bash
 # Updates both Sprites, then takes a new clean snapshot of the clicking PC.
 set -e; export MSYS_NO_PATHCONV=1; F="${FLY:-fly}"; cd "$(dirname "$0")"
-tar -cf ../cf-app.tmp.tar package.json *.js *.sh public practice; trap 'rm -f ../cf-app.tmp.tar' EXIT
+tar -cf ../cf-app.tmp.tar package.json *.js *.sh *.nft public practice; trap 'rm -f ../cf-app.tmp.tar' EXIT
 on(){ timeout 60 "$F" sprites exec -o personal -s clickfirst-$1 --stdin --timeout 50s -- bash; }
 put(){ "$F" sprites file push -o personal -s clickfirst-$1 ../cf-app.tmp.tar /tmp/ >/dev/null
  echo 'set -e; sudo tar --no-same-owner -xf /tmp/cf-app.tmp.tar -C /srv/click; sudo rm /tmp/cf-app.tmp.tar' | on $1

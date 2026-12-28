@@ -28,34 +28,41 @@ export async function wipe(dir) {
 }
 
 export function makePC({ onSprite = false } = {}) {
-  let chrome, home, got, finished;
+  let chrome, home, got, finished, onlyLook = false;
+  const touch = () => { if (onlyLook) throw new Error('This PC is only allowed to look.'); };
   const giveToGuest = d => { if (onSprite) spawnSync('chown', ['-R', 'guest:guest', d]); };
   const pc = {
-    async open(url) {
-      await pc.close();
+    async open(url, look = false) {
+      if (!/^https?:\/\//.test(url)) throw new Error('Not a web link.');
+      await pc.close(); onlyLook = look !== false;
       home = mkdtempSync(join(tmpdir(), 'another-pc-')); got = null; finished = false;
       mkdirSync(join(home, 'downloads')); mkdirSync(join(home, 'profile')); giveToGuest(home);
       chrome = await openChrome({ profile: join(home, 'profile'), onlyLocal: !onSprite, asGuest: onSprite });
-      let status = 0;
+      let status = 0, main = null, loaded = false;
       chrome.on((m, p) => {
         if (m === 'Browser.downloadWillBegin') got = { name: p.suggestedFilename };
         if (m === 'Browser.downloadProgress' && p.state === 'completed') finished = true;
-        if (m === 'Network.responseReceived' && p.type === 'Document') status = p.response.status;
+        if (m === 'Network.responseReceived' && p.type === 'Document' && (!main || p.frameId === main)) status = p.response.status;
+        if (m === 'Page.loadEventFired') loaded = true;
+        if (m === 'Page.javascriptDialogOpening') chrome.send('Page.handleJavaScriptDialog', { accept: false }).catch(() => {});
       });
-      await chrome.raw('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: join(home, 'downloads'), eventsEnabled: true });
-      const r = await chrome.send('Page.navigate', { url });
+      await chrome.raw('Browser.setDownloadBehavior', onlyLook ? { behavior: 'deny', eventsEnabled: true } : { behavior: 'allow', downloadPath: join(home, 'downloads'), eventsEnabled: true });
+      main = (await chrome.send('Page.getFrameTree')).frameTree.frame.id;
+      const r = await Promise.race([chrome.send('Page.navigate', { url }), sleep(25000).then(() => ({ errorText: 'too slow' }))]);
       for (let i = 0; i < 50 && !r.errorText && !status; i++) await sleep(100);
-      return { ok: !r.errorText && status > 0 && status < 400 };
+      if (onlyLook && !r.errorText) { for (let i = 0; i < 80 && !loaded; i++) await sleep(100); await sleep(1500); }
+      return { ok: !r.errorText && status > 0 && status < 400, status };
     },
     look: () => chrome.run(LOOK),
     photo: () => chrome.photo(),
-    fill: (i, value) => chrome.run(`(() => { const e = window.__F[${Number(i)}]; e.focus(); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`),
-    click: i => chrome.run(`window.__A[${Number(i)}].click()`),
+    fill: (i, value) => (touch(), chrome.run(`(() => { const e = window.__F[${Number(i)}]; e.focus(); e.value = ${JSON.stringify(String(value))}; e.dispatchEvent(new Event('input', { bubbles: true })); })()`)),
+    click: i => (touch(), chrome.run(`window.__A[${Number(i)}].click()`)),
     async download() {
-      if (got) for (let i = 0; i < 50 && !finished; i++) await sleep(100);
+      if (got && !onlyLook) for (let i = 0; i < 50 && !finished; i++) await sleep(100);
       return got;
     },
     async future() {
+      touch();
       const name = readdirSync(join(home, 'downloads'))[0], file = name && join(home, 'downloads', name);
       if (!file || hash(file) !== ALLOWED) return { ran: false, timeline: [] };
       await chrome.close(); chrome = null;

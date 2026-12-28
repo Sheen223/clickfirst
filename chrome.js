@@ -1,5 +1,5 @@
 // A tiny driver for a real Chrome, using only what Node ships with.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -8,7 +8,7 @@ const PATHS = [process.env.CHROME, 'C:/Program Files/Google/Chrome/Application/c
 export async function openChrome({ profile, onlyLocal = false, asGuest = false, width = 1000, height = 680 }) {
   const exe = PATHS.find(p => p && existsSync(p));
   if (!exe) throw new Error('Chrome was not found. Set CHROME to its path.');
-  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--disable-extensions', '--disable-background-networking', `--window-size=${width},${height}`];
+  const args = ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${profile}`, '--no-first-run', '--disable-gpu', '--disable-gpu-shader-disk-cache', '--disk-cache-size=1', '--disable-extensions', '--disable-background-networking', `--window-size=${width},${height}`];
   if (onlyLocal) args.push('--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1');
   const cmd = asGuest ? ['setpriv', '--reuid=guest', '--regid=guest', '--clear-groups', 'env', '-i', 'HOME=/home/guest', 'PATH=/usr/bin:/bin', exe] : [exe];
   const proc = spawn(cmd[0], [...cmd.slice(1), ...args, 'about:blank'], { stdio: 'ignore' });
@@ -41,8 +41,9 @@ export async function openChrome({ profile, onlyLocal = false, asGuest = false, 
     photo: async (format = 'jpeg') => (await send('Page.captureScreenshot', format === 'jpeg' ? { format, quality: 70 } : { format })).data,
     async close() {
       const gone = new Promise(r => proc.once('exit', r));
-      raw('Browser.close').catch(() => {}); await Promise.race([gone, sleep(3000)]);
-      if (proc.exitCode === null) proc.kill();
+      raw('Browser.close').catch(() => {}); await Promise.race([gone, sleep(6000)]);
+      // Close its helpers too, or they can keep files open.
+      if (proc.exitCode === null) { if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(proc.pid), '/T', '/F'], { stdio: 'ignore' }); else proc.kill(); await Promise.race([gone, sleep(2000)]); }
     }
   };
 }

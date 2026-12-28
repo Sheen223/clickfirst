@@ -1,10 +1,12 @@
 // Runs on the clicking Sprite. Takes orders from the website only.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { timingSafeEqual } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { makePC } from './pc.js';
 const { secret } = JSON.parse(readFileSync('/etc/clickfirst.json', 'utf8')), key = Buffer.from(secret);
+// No wall, no work: if Chrome can't be kept away from private addresses, this PC doesn't start.
+if (spawnSync('nft', ['-f', new URL('./wall.nft', import.meta.url).pathname], { stdio: 'inherit' }).status !== 0) throw new Error('The wall did not go up.');
 const pc = makePC({ onSprite: true }); let mark = null;
 const orders = {
   ...Object.fromEntries(['open', 'look', 'photo', 'fill', 'click', 'download', 'future'].map(n => [n, pc[n]])),

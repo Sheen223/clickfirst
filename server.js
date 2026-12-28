@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { makeBrain } from './brain.js';
 import { clickFirst } from './clicker.js';
+import { sortLink } from './links.js';
+import { lookAt } from './look.js';
 import { farPC, makePC } from './pc.js';
 import { PAGES } from './practice/pages.js';
 const here = p => new URL(p, import.meta.url), CONF = '/etc/clickfirst.json';
@@ -22,18 +24,18 @@ createServer(async (q, r) => {
   if (path === '/practice/SunnyPlayerSetup.mjs') { r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="SunnyPlayerSetup.mjs"' }); return r.end(program); }
   if (path.startsWith('/practice/')) { q.resume(); r.writeHead(PAGES[path] ? 200 : 404, html); return r.end(PAGES[path] || 'Not found'); }
   if (q.method === 'GET' && path === '/') { r.writeHead(200, html); return r.end(readFileSync(here('./public/index.html'))); }
-  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password });
+  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real });
   if (q.method !== 'POST' || path !== '/click') { r.writeHead(404); return r.end(); }
   if (q.headers['content-type'] !== 'application/json') return no(415, 'Send JSON.');
   if (!right(q)) return no(401, 'That password isn\'t right.');
   let body = ''; for await (const c of q) { body += c; if (body.length > 5000) return no(413, 'That link is too long.'); }
-  let url; try { url = new URL(JSON.parse(body).url); } catch { return no(400, 'That doesn\'t look like a link. It should start with http:// or https://'); }
-  if (url.origin !== origin || !url.pathname.startsWith('/practice/')) return no(403, 'For now I only open the practice links.');
+  let link; try { link = sortLink(JSON.parse(body).url, { origin, real: onSprite && conf.real === true }); } catch { return no(400, 'That doesn\'t look like a link.'); }
+  if (link.error) return no(link.code, link.error);
   if (busy) return no(429, 'The other PC is busy. Try again in a moment.');
   busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
   let last;
-  try { last = { type: 'done', ...(await clickFirst(url.href, tell, pc, { pace: PACE, brain })) }; }
+  try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.
   if (onSprite) { tell(last); r.end(); }
