@@ -19,7 +19,7 @@ button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;b
 .file{text-align:center;font-size:12px;line-height:1.25;overflow-wrap:anywhere}.file i{display:block;width:42px;height:50px;margin:0 auto 5px;background:#fff;border:2px solid #14202b}.file.photo i{background:linear-gradient(#8fd0f5 60%,#e9cf8b 60%);width:58px}.file.new i{background:#ffd23f}.file.locked i{background:#d6291d}.file.locked{font-weight:bold}
 .time{display:none;margin-top:16px;padding-right:8px}.time input{width:100%;accent-color:#d6291d;height:30px}.stops{position:relative;height:22px;font-size:14px}.stops span{position:absolute;white-space:nowrap;transform:translateX(-50%)}.stops span:first-child{transform:none}.stops span:last-child{transform:translateX(-100%)}
 .stand{width:34%;height:34px;margin:auto;background:#cfc6ab;border:3px solid #14202b;border-top:0}
-#end{display:none;margin-top:22px;background:#fff;border:3px solid #14202b;padding:18px 20px}#end h2{margin:0 0 8px;font-size:25px;letter-spacing:-.03em}#story{margin:0 0 12px}#story:empty{display:none}#end ul{margin:0;padding-left:20px}#end.isbad h2{color:#b01c12}
+#end{display:none;margin-top:22px;background:#fff;border:3px solid #14202b;padding:18px 20px}#end h2{margin:0 0 8px;font-size:25px;letter-spacing:-.03em}#real{margin-top:16px;padding-top:14px;border-top:3px solid #14202b}#real a{color:#0b5c2c;font-weight:bold;font-size:20px}#real small{display:block;margin-top:4px;font-size:14px}#story{margin:0 0 12px}#story:empty{display:none}#end ul{margin:0;padding-left:20px}#end.isbad h2{color:#b01c12}
 @media(max-width:860px){main{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:22px 16px}main>section:first-child{display:contents}h1{margin:0}.try{margin:0}#log{order:3;margin:0}.pc{padding:12px}.stops{font-size:12px}#desk{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;padding:8px}.file i{height:32px;width:28px}.file.photo i{width:38px}}
 @media(prefers-reduced-motion:reduce){#hand{transition:none}}
 </style></head><body><main>
@@ -29,7 +29,7 @@ button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;b
 <ol id="log" aria-live="polite"></ol></section>
 <section><div class="pc"><div class="screen"><div id="off">The other PC is waiting.</div><img id="shot" alt="What the other PC sees" hidden><div id="hand"></div><div id="desk"></div></div>
 <div class="time" id="time"><input id="day" type="range" min="0" max="3" step="1" value="0" aria-label="Move the date forward"><div class="stops" id="stops"></div></div></div><div class="stand"></div>
-<div id="end" role="status"><h2 id="verdict"></h2><p id="story"></p><div id="why"></div></div></section>
+<div id="end" role="status"><h2 id="verdict"></h2><p id="story"></p><div id="why"></div><div id="real" hidden></div></div></section>
 </main><script>
 const $ = i => document.getElementById(i), NAMES = { 0: 'Today', 1: 'Tomorrow', 3: 'In 3 days', 7: 'In 7 days' };
 let line = [], result;
@@ -47,7 +47,10 @@ $('day').oninput = showDay;
 function finish(m) {
   result = m; $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
   $('verdict').textContent = { bad: 'Don\'t open this.', careful: 'Be careful with this one.', nothing: 'I saw nothing bad.', unknown: 'I couldn\'t check this.' }[m.verdict];
-  $('story').textContent = m.story || ''; $('why').textContent = { nothing: 'That doesn\'t prove it\'s safe. Some bad links hide when they are being tested.', careful: 'It asked for a password or gave me a file. Only go on if you were expecting that.', unknown: 'The page didn\'t open, so I can\'t tell you anything about it.', bad: 'It asked for things it has no reason to want.' }[m.verdict];
+  $('story').textContent = m.story || '';
+  $('real').hidden = m.verdict !== 'bad' && m.verdict !== 'careful'; $('real').replaceChildren();
+  if (m.real) { const a = document.createElement('a'), s = document.createElement('small'); a.href = m.real.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m.real.name + ' (' + m.real.site + ')'; s.textContent = 'I found this by searching. I haven\'t opened it for you.'; $('real').append('Try this instead: ', a, s); }
+  else $('real').textContent = 'If you were expecting this, don\'t use the link. Type the company\'s own address yourself, or call them.'; $('why').textContent = { nothing: 'That doesn\'t prove it\'s safe. Some bad links hide when they are being tested.', careful: 'It asked for a password or gave me a file. Only go on if you were expecting that.', unknown: 'The page didn\'t open, so I can\'t tell you anything about it.', bad: 'It asked for things it has no reason to want.' }[m.verdict];
   if (m.timeline.length) { line = m.timeline; $('day').max = line.length - 1; $('day').value = 0; $('stops').replaceChildren(...line.map((d, i) => { const s = document.createElement('span'); s.textContent = NAMES[d.day]; s.style.left = i / (line.length - 1) * 100 + '%'; return s; })); $('desk').style.display = 'grid'; $('time').style.display = 'block'; say('Slide the date to see what happens next.'); showDay(); }
 }
 $('f').onsubmit = async e => {

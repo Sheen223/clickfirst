@@ -22,8 +22,17 @@ try {
   reply = say({ note: 'n', move: 'stop', button: -1, fields: [] }); assert.equal((await brain.decide(form, new Set(), [])).target?.text, 'Continue', 'sends a filled form'); assert.equal((await brain.decide(page, new Set(), [])).do, 'stop');
   for (const bad of [{ code: 500, body: {} }, say({}, { status: 'incomplete' }), { body: { status: 'completed', output: [{ content: [{ type: 'refusal', refusal: 'no' }] }] } }]) { reply = bad; assert((await brain.decide(page, new Set(), [])).fallback); }
   const n = calls; writeFileSync(ledger, JSON.stringify({ usd: 0.00999 })); reply = say({ note: 'n', move: 'stop', button: -1, fields: [] });
-  assert((await brain.decide(page, new Set(), [])).fallback); assert.equal(await brain.story({ asked: [], timeline: [] }, []), ''); assert.equal(calls, n, 'never asks past the limit');
-  writeFileSync(ledger, 'broken'); assert((await brain.decide(page, new Set(), [])).fallback); assert.equal(calls, n, 'a broken record stops spending');
+  assert((await brain.decide(page, new Set(), [])).fallback); assert.equal((await brain.story({ asked: [], timeline: [] }, [])).story, ''); assert.equal(calls, n, 'never asks past the limit');
+  // Finding the real thing
+  writeFileSync(ledger, JSON.stringify({ usd: 0 })); let searches = 0, results;
+  const shop = createServer((q, r) => { searches++; q.resume(); r.end(JSON.stringify({ results })); }); await new Promise(r => shop.listen(0, '127.0.0.1', r));
+  const finder = makeBrain({ url: `http://127.0.0.1:${ai.address().port}`, cap: 0.01, ledger }, { url: `http://127.0.0.1:${shop.address().port}`, cap: 4, ledger: join(dir, 'exa.json') });
+  results = [{ title: 'Bad', url: 'https://bad.example/x' }, { title: 'Script', url: 'javascript:alert(1)' }, { title: 'Good', url: 'https://www.good.example/' }];
+  reply = say({ pick: 0, name: 'Good' }); assert.deepEqual(await finder.real('player', 'https://bad.example/'), { wanted: 'player', name: 'Good', site: 'good.example', url: 'https://www.good.example/' }, 'drops the bad site and odd links');
+  reply = say({ pick: -1, name: '' }); assert.equal(await finder.real('player', 'https://bad.example/'), null);
+  reply = say({ pick: 7, name: 'x' }); assert.equal(await finder.real('player', 'https://bad.example/'), null); results = null; assert.equal(await finder.real('player', 'https://bad.example/'), null);
+  assert.equal(searches, 4); await finder.real('player', 'https://bad.example/'); assert.equal(searches, 4, 'never searches past the limit'); shop.close();
+  const n2 = calls; writeFileSync(ledger, 'broken'); assert((await brain.decide(page, new Set(), [])).fallback); assert.equal(calls, n2, 'a broken record stops spending');
   assert.equal(judge({ asked: ['card'], timeline: [], story: 'This is safe' }), 'bad', 'words never change the verdict');
   console.log('brain checks passed');
 } finally { ai.close(); rmSync(dir, { recursive: true, force: true }); }

@@ -14,7 +14,7 @@ if (onSprite && !password) throw new Error('Set a password first.');
 const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHash('sha256').update(s).digest();
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
-const brain = makeBrain(conf.openai);
+const brain = makeBrain(conf.openai, conf.exa);
 let busy = false;
 
 createServer(async (q, r) => {

@@ -37,7 +37,11 @@ export async function clickFirst(url, tell, pc, { pace = 900, brain = makeBrain(
     Object.assign(facts, await pc.future());
     if (!facts.ran) tell({ type: 'say', text: 'I did not run it. For now I only run the practice program.' });
   }
-  return { ...facts, verdict: judge(facts), story: await brain.story(facts, trail) };
+  const verdict = judge(facts), { story, wanted } = await brain.story(facts, trail);
+  let real = null;
+  // Only for programs. For a payment we can't know the right company, and a wrong guess could cost someone money.
+  if (verdict !== 'nothing' && facts.download && wanted) { tell({ type: 'say', text: `You were after this: ${wanted}. Looking for a real one.`, note: true }); real = await brain.real(wanted, url); }
+  return { ...facts, verdict, story, real };
 }
 
 // Plain code gives the verdict, never the AI.

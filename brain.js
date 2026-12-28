@@ -20,10 +20,13 @@ const DECIDE = `You are using a throwaway computer to find out what a link reall
 Choose one move. "fill": the page has empty boxes; give the kind of each empty box by its number (made-up details get typed). "click": give the number of the button a trusting person would press next. "stop": the page only gives information, or nothing here moves things forward. Ordinary menu links are not worth a click. Use button -1 unless clicking, and an empty list unless filling.
 "note": one sentence, at most 14 words, starting with "It", saying what this page wants the person to do, such as "It wants you to pay a small fee to get a parcel."`;
 const STORY = `Explain to someone who is not technical what happened when another computer opened a link for them. ${PAGE_RULE}
-The facts are true and checked. Say only what they show. "story": at most 2 short sentences: what it pretended to be, then what it really wanted or did. If it asked for nothing and gave no download, write one sentence saying what the page showed, and nothing else. Never mention data, steps or facts. Do not give advice or a verdict.`;
+The facts are true and checked. Say only what they show. "story": at most 2 short sentences: what it pretended to be, then what it really wanted or did. If it asked for nothing and gave no download, write one sentence saying what the page showed, and nothing else. Never mention data, steps or facts. Do not give advice or a verdict.
+"wanted": what the person was hoping to get, as a plain web search of 2 to 6 words, such as "free video player". Leave out the name used on the page, because it may be made up.`;
+const PICK = `A person was tricked by a bad link. Choose the search result that is the official website of a well-known maker of what they wanted, one you already recognise. ${PAGE_RULE}
+"pick": the number of that result. Use -1 if you do not recognise any of them, or if they are only lists, reviews, ads or download collections. "name": the name of the product or organisation, at most 4 words.`;
 
-export function makeBrain(conf) {
-  if (!conf) return { decide: async (p, d) => rules(p, d), story: async () => '' };
+export function makeBrain(conf, exa) {
+  if (!conf) return { decide: async (p, d) => rules(p, d), story: async () => ({ story: '', wanted: '' }), real: async () => null };
   const { url, model = 'gpt-6-luna', cap, ledger, priceIn = 0.10, priceOut = 0.50 } = conf;
   const spent = () => existsSync(ledger) ? JSON.parse(readFileSync(ledger, 'utf8')).usd : 0;
   async function ask(name, schema, system, data) {
@@ -56,8 +59,23 @@ export function makeBrain(conf) {
       } catch (e) { console.error(e); return { ...rules(page, done), fallback: true }; }
     },
     async story(facts, trail) {
-      try { return tidy((await ask('story', obj({ story: str }), STORY, { first_page: { title: facts.page?.title || '', text: (facts.page?.text || '').slice(0, 400) }, steps: trail, asked_for: facts.asked, download: facts.download?.name || null, after_running_it: facts.timeline.filter(d => d.changes.length).map(d => ({ days_later: d.day, changes: d.changes.map(c => c.text) })) })).story, 320); }
-      catch (e) { console.error(e); return ''; }
+      try { const a = await ask('story', obj({ story: str, wanted: str }), STORY, { first_page: { title: facts.page?.title || '', text: (facts.page?.text || '').slice(0, 400) }, steps: trail, asked_for: facts.asked, download: facts.download?.name || null, after_running_it: facts.timeline.filter(d => d.changes.length).map(d => ({ days_later: d.day, changes: d.changes.map(c => c.text) })) }); return { story: tidy(a.story, 320), wanted: tidy(a.wanted, 60) }; }
+      catch (e) { console.error(e); return { story: '', wanted: '' }; }
+    },
+    // Finds the genuine thing. The address always comes from the search, never from the AI.
+    async real(wanted, badLink) {
+      if (!exa || !wanted) return null;
+      try {
+        const used = existsSync(exa.ledger) ? JSON.parse(readFileSync(exa.ledger, 'utf8')).searches : 0;
+        if (!(used < exa.cap)) throw new Error('Exa limit reached');
+        writeFileSync(exa.ledger, JSON.stringify({ searches: used + 1 }));
+        const bad = new URL(badLink).hostname;
+        const r = await fetch(exa.url + '/search', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(15000), body: JSON.stringify({ query: wanted + ' official website', type: 'auto', numResults: 8, moderation: true, excludeDomains: [bad] }) });
+        if (!r.ok) throw new Error(`Exa ${r.status} ${(await r.text()).slice(0, 300)}`);
+        const found = (await r.json()).results.flatMap(x => { try { const u = new URL(x.url); return u.protocol === 'https:' && u.hostname !== bad ? [{ title: tidy(x.title || '', 100), site: u.hostname.replace(/^www\./, ''), url: u.href }] : []; } catch { return []; } });
+        const a = await ask('pick', obj({ pick: { type: 'integer' }, name: str }), PICK, { wanted, results: found.map((x, i) => ({ i, title: x.title, site: x.site })) }), hit = found[a.pick];
+        return hit ? { wanted, name: tidy(a.name, 40), site: hit.site, url: hit.url } : null;
+      } catch (e) { console.error(e); return null; }
     }
   };
 }
