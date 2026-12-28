@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { openChrome, sleep } from './chrome.js';
+import { wipe } from './pc.js';
+const part = process.argv[2], PORT = part === 'page' ? 4320 : 4310, base = `http://127.0.0.1:${PORT}`, bait = base + '/practice', shots = process.argv[3];
+if (!['server', 'page'].includes(part)) throw new Error('Say which part: server or page');
+const root = mkdtempSync(join(tmpdir(), 'click-test-'));
+const left = () => readdirSync(root).filter(f => f.startsWith('another-pc-')).length, before = left();
+const server = spawn(process.execPath, ['server.js'], { cwd: import.meta.dirname, env: { ...process.env, PORT, PACE: 150, TEMP: root, TMP: root, TMPDIR: root }, stdio: ['ignore', 'pipe', 'inherit'] });
+const lockedServer = part === 'server' && spawn(process.execPath, ['server.js'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4331, PASSWORD: 'right' }, stdio: ['ignore', 'pipe', 'inherit'] });
+await Promise.all([server, lockedServer].filter(Boolean).map(s => new Promise(r => s.stdout.once('data', r))));
+const post = url => fetch(base + '/click', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
+const click = async p => (await (await post(bait + p)).text()).trim().split('\n').map(JSON.parse);
+let ui, prof;
+try {
+ if (part === 'server') {
+  for (const u of ['https://example.com', 'file:///C:/Windows', `http://127.0.0.1:${PORT}/`, bait + '/../config']) assert.equal((await post(u)).status, 403, u);
+  assert.equal((await post('hello')).status, 400);
+  const bus = (await click('/bus-times')).at(-1); assert.equal(bus.verdict, 'nothing');
+  assert.equal((await click('/missing')).at(-1).verdict, 'unknown');
+  const first = post(bait + '/free-player'); await sleep(300); assert.equal((await post(bait + '/bus-times')).status, 429, 'one at a time');
+  const all = (await (await first).text()).trim().split('\n').map(JSON.parse), bad = all.at(-1);
+  assert.equal(bad.type, 'done', JSON.stringify(bad)); assert.equal(bad.verdict, 'bad'); assert.deepEqual(bad.asked, ['email', 'password']);
+  const day = n => bad.timeline.find(d => d.day === n), text = n => day(n).changes.map(c => c.text).join(' ');
+  assert(!day(0).changes.some(c => c.bad), 'looks fine today'); assert.match(text(1), /start every time/); assert.match(text(1), /home page/);
+  assert.match(text(3), /locked 4 of your files/); assert.match(text(3), /collect\.example/);
+  assert.equal(left(), before, 'the other PC is wiped');
+  const locked = await fetch('http://127.0.0.1:4331/click', { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': 'wrong' }, body: JSON.stringify({ url: 'http://127.0.0.1:4331/practice/bus-times' }) });
+  assert.equal(locked.status, 401, 'needs the password');
+  console.log('server checks passed');
+ } else {
+  prof = mkdtempSync(join(tmpdir(), 'ui-test-')); ui = await openChrome({ profile: prof, width: 1300, height: 900 });
+  const snap = async n => shots && writeFileSync(join(shots, n), Buffer.from(await ui.photo('png'), 'base64'));
+  const until = async js => { for (let i = 0; i < 150; i++) { if (await ui.run(js)) return; await sleep(100); } throw new Error('timed out: ' + js); };
+  await ui.send('Page.navigate', { url: base }); await until(`!!document.getElementById('go')`); await sleep(300); assert.equal(await ui.run(`document.getElementById('shot').offsetWidth`), 0, 'no broken picture'); await snap('c1.png');
+  await ui.run(`document.querySelector('[data-p="/practice/free-player"]').click(); document.getElementById('go').click()`);
+  await until(`document.getElementById('log').innerText.includes('a password')`); await snap('c2.png');
+  await until(`document.getElementById('verdict').textContent !== ''`);
+  assert.equal(await ui.run(`document.getElementById('verdict').textContent`), 'Don\'t open this.'); await sleep(200); await snap('c3.png');
+  await ui.run(`const d = document.getElementById('day'); d.value = 2; d.dispatchEvent(new Event('input'))`);
+  assert.equal(await ui.run(`document.querySelectorAll('.locked').length`), 4); await snap('c4.png');
+  await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1500, deviceScaleFactor: 1, mobile: true }); await sleep(300);
+  assert(await ui.run(`document.documentElement.scrollWidth <= 390`), 'fits a phone'); await snap('c5.png');
+  console.log('page checks passed');
+ }
+} finally { await ui?.close(); await Promise.all([server, lockedServer].filter(Boolean).map(s => new Promise(r => { s.once('exit', r); s.kill(); }))); await wipe(root); if (prof) await wipe(prof); }

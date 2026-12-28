@@ -1,0 +1,44 @@
+// The website. It decides what to click; the other PC does the clicking.
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import { makeBrain } from './brain.js';
+import { clickFirst } from './clicker.js';
+import { farPC, makePC } from './pc.js';
+import { PAGES } from './practice/pages.js';
+const here = p => new URL(p, import.meta.url), CONF = '/etc/clickfirst.json';
+const conf = existsSync(CONF) ? JSON.parse(readFileSync(CONF, 'utf8')) : {}, onSprite = !!conf.pc;
+const PORT = Number(process.env.PORT || (onSprite ? 8080 : 4100)), PACE = Number(process.env.PACE || 900);
+const origin = conf.origin || `http://127.0.0.1:${PORT}`, password = conf.password || process.env.PASSWORD || '';
+if (onSprite && !password) throw new Error('Set a password first.');
+const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHash('sha256').update(s).digest();
+const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
+const html = { 'content-type': 'text/html; charset=utf-8' };
+const brain = makeBrain(conf.openai);
+let busy = false;
+
+createServer(async (q, r) => {
+  const path = q.url.split('?')[0], json = (code, v) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(v)); }, no = (code, error) => json(code, { error });
+  if (path === '/practice/SunnyPlayerSetup.mjs') { r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="SunnyPlayerSetup.mjs"' }); return r.end(program); }
+  if (path.startsWith('/practice/')) { q.resume(); r.writeHead(PAGES[path] ? 200 : 404, html); return r.end(PAGES[path] || 'Not found'); }
+  if (q.method === 'GET' && path === '/') { r.writeHead(200, html); return r.end(readFileSync(here('./public/index.html'))); }
+  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password });
+  if (q.method !== 'POST' || path !== '/click') { r.writeHead(404); return r.end(); }
+  if (q.headers['content-type'] !== 'application/json') return no(415, 'Send JSON.');
+  if (!right(q)) return no(401, 'That password isn\'t right.');
+  let body = ''; for await (const c of q) { body += c; if (body.length > 5000) return no(413, 'That link is too long.'); }
+  let url; try { url = new URL(JSON.parse(body).url); } catch { return no(400, 'That doesn\'t look like a link. It should start with http:// or https://'); }
+  if (url.origin !== origin || !url.pathname.startsWith('/practice/')) return no(403, 'For now I only open the practice links.');
+  if (busy) return no(429, 'The other PC is busy. Try again in a moment.');
+  busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
+  const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
+  let last;
+  try { last = { type: 'done', ...(await clickFirst(url.href, tell, pc, { pace: PACE, brain })) }; }
+  catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
+  // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.
+  if (onSprite) { tell(last); r.end(); }
+  let clean = false;
+  try { await pc.close(); clean = true; } catch (e) { console.error(e); }
+  if (!onSprite) { tell(last); r.end(); }
+  if (clean) busy = false; else console.error('STAYING BUSY: the other PC was not wiped');
+}).listen(PORT, onSprite ? '0.0.0.0' : '127.0.0.1', () => console.log(`Open ${origin}`));

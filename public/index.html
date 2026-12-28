@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Let another PC click it first</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:#a9d3ee linear-gradient(#a9d3ee 0 72%,#b8773f 72% 73.2%,#cf8d50 73.2%) fixed;color:#14202b;font:17px/1.45 Verdana,Geneva,sans-serif}
+main{max-width:1240px;margin:auto;padding:34px 28px 50px;display:grid;grid-template-columns:minmax(300px,400px) 1fr;gap:44px;align-items:start}
+h1{font-size:clamp(28px,3.1vw,40px);line-height:1.12;letter-spacing:-.045em;margin:0 0 22px}
+label{display:block;font-weight:bold;margin-bottom:6px}
+input[type=url],input[type=password]{width:100%;font:inherit;padding:13px;border:3px solid #14202b;border-radius:0;background:#fff;color:inherit}
+button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;background:#d6291d;color:#fff;font-weight:bold;border:3px solid #14202b}#go:disabled{background:#6c7c88;cursor:default}
+:focus-visible{outline:4px solid #fff;outline-offset:2px}
+.try{margin:12px 0 0;font-size:15px}.try button{background:none;border:0;padding:4px 0;color:inherit;text-decoration:underline}
+#log{list-style:none;padding:0;margin:22px 0 0;background:#fff;border:3px solid #14202b}#log:empty{display:none}#log li{padding:9px 13px;border-top:1px solid #c9d3da}#log li:first-child{border:0}#log .note{background:#e9f3fa}#log .bad{color:#b01c12;font-weight:bold}
+.pc{background:#e6dfcb;border:3px solid #14202b;border-radius:14px 14px 6px 6px;padding:22px 22px 16px;box-shadow:inset -8px -8px 0 #cfc6ab}
+.screen{position:relative;aspect-ratio:1000/680;background:#101820;border:3px solid #14202b;overflow:hidden}
+.screen img{width:100%;height:100%;display:block}#hand{position:absolute;width:44px;height:44px;margin:-22px;border:5px solid #d6291d;border-radius:50%;display:none;transition:left .25s,top .25s}
+#off{position:absolute;inset:0;display:grid;place-items:center;color:#8ea3b3;padding:20px;text-align:center}
+#desk{position:absolute;inset:0;background:#2b7a78;color:#fff;padding:16px;display:none;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:12px;align-content:start;overflow:auto}
+.file{text-align:center;font-size:12px;line-height:1.25;overflow-wrap:anywhere}.file i{display:block;width:42px;height:50px;margin:0 auto 5px;background:#fff;border:2px solid #14202b}.file.photo i{background:linear-gradient(#8fd0f5 60%,#e9cf8b 60%);width:58px}.file.new i{background:#ffd23f}.file.locked i{background:#d6291d}.file.locked{font-weight:bold}
+.time{display:none;margin-top:16px;padding-right:8px}.time input{width:100%;accent-color:#d6291d;height:30px}.stops{position:relative;height:22px;font-size:14px}.stops span{position:absolute;white-space:nowrap;transform:translateX(-50%)}.stops span:first-child{transform:none}.stops span:last-child{transform:translateX(-100%)}
+.stand{width:34%;height:34px;margin:auto;background:#cfc6ab;border:3px solid #14202b;border-top:0}
+#end{display:none;margin-top:22px;background:#fff;border:3px solid #14202b;padding:18px 20px}#end h2{margin:0 0 8px;font-size:25px;letter-spacing:-.03em}#story{margin:0 0 12px}#story:empty{display:none}#end ul{margin:0;padding-left:20px}#end.isbad h2{color:#b01c12}
+@media(max-width:860px){main{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:22px 16px}main>section:first-child{display:contents}h1{margin:0}.try{margin:0}#log{order:3;margin:0}.pc{padding:12px}.stops{font-size:12px}#desk{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;padding:8px}.file i{height:32px;width:28px}.file.photo i{width:38px}}
+@media(prefers-reduced-motion:reduce){#hand{transition:none}}
+</style></head><body><main>
+<section><h1>Not sure? Let another PC click it first.</h1>
+<form id="f"><label for="url">Paste the link</label><input id="url" type="url" required placeholder="https://" autocomplete="off"><div id="lock" hidden><label for="pw" style="margin-top:10px">Password</label><input id="pw" type="password" autocomplete="current-password"></div><button id="go">Click it for me</button></form>
+<p class="try">Practice links: <button data-p="/practice/free-player">a free video player</button>, <button data-p="/practice/parcel">a missed parcel</button> or <button data-p="/practice/bus-times">bus times</button></p>
+<ol id="log" aria-live="polite"></ol></section>
+<section><div class="pc"><div class="screen"><div id="off">The other PC is waiting.</div><img id="shot" alt="What the other PC sees" hidden><div id="hand"></div><div id="desk"></div></div>
+<div class="time" id="time"><input id="day" type="range" min="0" max="3" step="1" value="0" aria-label="Move the date forward"><div class="stops" id="stops"></div></div></div><div class="stand"></div>
+<div id="end" role="status"><h2 id="verdict"></h2><p id="story"></p><div id="why"></div></div></section>
+</main><script>
+const $ = i => document.getElementById(i), NAMES = { 0: 'Today', 1: 'Tomorrow', 3: 'In 3 days', 7: 'In 7 days' };
+let line = [], result;
+fetch('/config').then(r => r.json()).then(c => { $('lock').hidden = !c.locked; });
+const say = (t, bad, note) => { const li = document.createElement('li'); li.textContent = t; if (bad) li.className = 'bad'; else if (note) li.className = 'note'; $('log').append(li); };
+document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { $('url').value = location.origin + b.dataset.p; $('url').focus(); });
+function reset() { $('log').textContent = ''; $('desk').style.display = $('time').style.display = $('end').style.display = $('hand').style.display = 'none'; $('shot').hidden = true; $('off').style.display = 'grid'; $('off').textContent = 'Starting up...'; }
+function showDay() {
+  const d = line[+$('day').value], first = line[0].files; $('day').setAttribute('aria-valuetext', NAMES[d.day]);
+  $('desk').replaceChildren(...d.files.map(f => { const e = document.createElement('div'); e.className = 'file' + (/^Photos\//.test(f) ? ' photo' : '') + (/\.locked$/.test(f) ? ' locked' : first.includes(f) ? '' : ' new'); e.append(document.createElement('i'), f.split('/').pop()); return e; }));
+  const ul = document.createElement('ul'); for (const c of d.changes) { const li = document.createElement('li'); li.textContent = c.text; ul.append(li); }
+  const h = document.createElement('strong'); h.textContent = NAMES[d.day] + ':'; $('why').replaceChildren(h, d.changes.length ? ul : ' nothing new happened.');
+}
+$('day').oninput = showDay;
+function finish(m) {
+  result = m; $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
+  $('verdict').textContent = { bad: 'Don\'t open this.', careful: 'Be careful with this one.', nothing: 'I saw nothing bad.', unknown: 'I couldn\'t check this.' }[m.verdict];
+  $('story').textContent = m.story || ''; $('why').textContent = { nothing: 'That doesn\'t prove it\'s safe. Some bad links hide when they are being tested.', careful: 'It asked for a password or gave me a file. Only go on if you were expecting that.', unknown: 'The page didn\'t open, so I can\'t tell you anything about it.', bad: 'It asked for things it has no reason to want.' }[m.verdict];
+  if (m.timeline.length) { line = m.timeline; $('day').max = line.length - 1; $('day').value = 0; $('stops').replaceChildren(...line.map((d, i) => { const s = document.createElement('span'); s.textContent = NAMES[d.day]; s.style.left = i / (line.length - 1) * 100 + '%'; return s; })); $('desk').style.display = 'grid'; $('time').style.display = 'block'; say('Slide the date to see what happens next.'); showDay(); }
+}
+$('f').onsubmit = async e => {
+  e.preventDefault(); reset(); $('go').disabled = true; let ended = false;
+  try {
+    const r = await fetch('/click', { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': encodeURIComponent($('pw').value) }, body: JSON.stringify({ url: $('url').value }) });
+    if (!r.ok) { $('off').textContent = 'The other PC is waiting.'; say((await r.json()).error, true); return; }
+    const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
+    for (;;) { const { value, done } = await reader.read(); if (done) break; buf += value; const parts = buf.split('\n'); buf = parts.pop();
+      for (const p of parts) { const m = JSON.parse(p);
+        if (m.type === 'say') say(m.text, m.bad, m.note);
+        if (m.type === 'error') { ended = true; say(m.text, true); }
+        if (m.type === 'screen') { $('off').style.display = 'none'; $('shot').hidden = false; $('shot').src = 'data:image/jpeg;base64,' + m.image; $('hand').style.display = m.at ? 'block' : 'none'; if (m.at) { $('hand').style.left = m.at[0] / 10 + '%'; $('hand').style.top = m.at[1] / 6.8 + '%'; } }
+        if (m.type === 'done') { ended = true; finish(m); } } }
+    if (!ended) say('The connection dropped. Please try again.', true);
+  } catch { say('I can\'t reach the other PC. Is the program still running?', true); }
+  finally { $('go').disabled = false; }
+};
+</script></body></html>
