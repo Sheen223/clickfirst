@@ -35,11 +35,12 @@ try {
   prof = mkdtempSync(join(tmpdir(), 'ui-test-')); ui = await openChrome({ profile: prof, width: 1300, height: 900 });
   const snap = async n => shots && writeFileSync(join(shots, n), Buffer.from(await ui.photo('png'), 'base64'));
   const until = async js => { for (let i = 0; i < 150; i++) { if (await ui.run(js)) return; await sleep(100); } throw new Error('timed out: ' + js); };
-  await ui.send('Page.navigate', { url: base }); await until(`!!document.getElementById('go')`); await sleep(300); assert.equal(await ui.run(`document.getElementById('shot').offsetWidth`), 0, 'no broken picture'); await snap('c1.png');
+  await ui.send('Page.navigate', { url: base }); await until(`document.querySelector('.shot')?.naturalWidth > 0`); assert(await ui.run(`!document.querySelector('input') && document.querySelectorAll('a[href="/app"]').length === 2`), 'the landing page only points to the app'); await snap('c0.png');
+  await ui.send('Page.navigate', { url: base + '/app' }); await until(`!!document.getElementById('go')`); await sleep(300); assert.equal(await ui.run(`document.getElementById('shot').offsetWidth`), 0, 'no broken picture'); await snap('c1.png');
   await ui.run(`document.querySelector('[data-p="/practice/free-player"]').click(); document.getElementById('go').click()`);
   await until(`document.getElementById('log').innerText.includes('a password')`); await snap('c2.png');
   await until(`document.getElementById('verdict').textContent !== ''`);
-  assert.equal(await ui.run(`document.getElementById('verdict').textContent`), 'Don\'t open this.'); await sleep(200); await snap('c3.png');
+  assert.equal(await ui.run(`document.getElementById('verdict').textContent`), 'Don\'t open this.'); await until(`document.getElementById('wipe').dataset.s === 'clean'`); await sleep(200); await snap('c3.png');
   await ui.run(`const d = document.getElementById('day'); d.value = 2; d.dispatchEvent(new Event('input'))`);
   assert.equal(await ui.run(`document.querySelectorAll('.locked').length`), 4); await snap('c4.png');
   await ui.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1500, deviceScaleFactor: 1, mobile: true }); await sleep(300);

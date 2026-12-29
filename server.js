@@ -19,15 +19,17 @@ const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHas
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
 const brain = makeBrain(conf.openai, conf.exa), age = makeAge();
-let busy = false, drive = null;
-const wipe = async pc => { drive = null; try { await pc.close(); busy = false; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
+const FILES = { 'style.css': 'text/css', 'gabarito.woff2': 'font/woff2', 'text.woff2': 'font/woff2', 'text-bold.woff2': 'font/woff2', 'proof.png': 'image/png' }, VIEWS = { '/': 'index.html', '/app': 'app.html' };
+let busy = false, drive = null, wiped = 0;
+const wipe = async pc => { drive = null; try { await pc.close(); busy = false; wiped++; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
 
 createServer(async (q, r) => {
   const path = q.url.split('?')[0], json = (code, v) => { r.writeHead(code, { 'content-type': 'application/json' }); r.end(JSON.stringify(v)); }, no = (code, error) => json(code, { error });
   if (path === '/practice/SunnyPlayerSetup.mjs') { r.writeHead(200, { 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="SunnyPlayerSetup.mjs"' }); return r.end(program); }
   if (path.startsWith('/practice/')) { q.resume(); r.writeHead(PAGES[path] ? 200 : 404, html); return r.end(PAGES[path] || 'Not found'); }
-  if (q.method === 'GET' && path === '/') { r.writeHead(200, html); return r.end(readFileSync(here('./public/index.html'))); }
-  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real });
+  if (q.method === 'GET' && Object.hasOwn(VIEWS, path)) { r.writeHead(200, html); return r.end(readFileSync(here('./public/' + VIEWS[path]))); }
+  const file = path.startsWith('/files/') && path.slice(7); if (q.method === 'GET' && file && Object.hasOwn(FILES, file)) { r.writeHead(200, { 'content-type': FILES[file], 'cache-control': 'max-age=600' }); return r.end(readFileSync(here('./public/files/' + file))); }
+  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real, wiped });
   if (q.method !== 'POST' || (path !== '/click' && path !== '/drive')) { r.writeHead(404); return r.end(); }
   if (q.headers['content-type'] !== 'application/json') return no(415, 'Send JSON.');
   if (!right(q)) return no(401, 'That password isn\'t right.');
@@ -42,6 +44,7 @@ createServer(async (q, r) => {
   if (busy) return no(429, 'The other PC is busy. Try again in a moment.');
   busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
+  tell({ type: 'start', wiped });
   let last;
   try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain, age }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
@@ -53,7 +56,7 @@ createServer(async (q, r) => {
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.
   if (onSprite) { tell(last); r.end(); }
   let clean = false;
-  try { await pc.close(); clean = true; } catch (e) { console.error(e); }
+  try { await pc.close(); clean = true; if (!onSprite) wiped++; } catch (e) { console.error(e); }
   if (!onSprite) { tell(last); r.end(); }
-  if (clean) busy = false; else console.error('STAYING BUSY: the other PC was not wiped');
+  if (clean) { busy = false; if (onSprite) wiped++; } else console.error('STAYING BUSY: the other PC was not wiped');
 }).listen(PORT, onSprite ? '0.0.0.0' : '127.0.0.1', () => console.log(`Open ${origin}`));

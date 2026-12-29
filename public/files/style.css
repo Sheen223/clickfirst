@@ -1,0 +1,15 @@
+@font-face{font-family:Gabarito;src:url(gabarito.woff2) format('woff2');font-weight:500 800;font-display:swap}
+@font-face{font-family:Atkinson;src:url(text.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:Atkinson;src:url(text-bold.woff2) format('woff2');font-weight:700;font-display:swap}
+:root{--sun:#efecc6;--sun2:#dcd8a4;--mauve:#8257a6;--deep:#5f3b80;--lilac:#cdb8df;--mist:#f3edf8;--ink:#28222e;--soft:#5d5665;--red:#c4281c;--green:#23713a;--grey:#66636b;--amber:#965200;color-scheme:light}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--sun);color:var(--ink);font:17px/1.55 Atkinson,Verdana,sans-serif;overflow-x:clip}
+h1,h2,h3,.brand,.btn{font-family:Gabarito,Verdana,sans-serif;line-height:1.06;letter-spacing:-.02em;margin:0}
+a{color:inherit;text-underline-offset:3px}button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--deep);outline-offset:3px}
+.top{display:flex;align-items:center;justify-content:space-between;gap:16px;max-width:1240px;margin:auto;padding:20px 28px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:24px;text-decoration:none}
+nav{display:flex;align-items:center;gap:28px}nav a:not(.btn){text-decoration:none;padding:10px 0}nav a:not(.btn):hover{text-decoration:underline}
+.btn{display:inline-block;background:var(--mauve);color:#fff;border:0;border-radius:16px;font-weight:700;letter-spacing:-.005em;text-decoration:none;padding:14px 22px;font-size:19px}.btn:hover{background:var(--deep)}.btn:disabled{background:var(--grey);cursor:default}
+.shell{background:var(--lilac);border-radius:28px;padding:16px 16px 42px;position:relative;box-shadow:inset -9px -9px 0 #b79ecd}.shell::after{content:"";position:absolute;right:36px;bottom:18px;width:11px;height:11px;border-radius:50%;background:var(--sun)}
+.neck{width:20%;height:26px;background:#b79ecd;margin:auto}.foot{width:40%;height:14px;border-radius:10px 10px 0 0;background:var(--lilac);margin:auto}
+@media(max-width:640px){.top{padding:14px 16px}.brand{font-size:21px}nav{gap:18px}.shell{padding:10px 10px 28px;border-radius:20px;box-shadow:inset -6px -6px 0 #b79ecd}.shell::after{right:22px;bottom:11px;width:8px;height:8px}}
