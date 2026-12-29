@@ -3,18 +3,26 @@ import { sleep } from './chrome.js';
 import { kindOf } from './brain.js';
 import { readTraps, wantsSecretWords, WORDS } from './traps.js';
 const SAY = { password: 'a password', card: 'a card number' };
-export async function lookAt(url, tell, pc, { brain }) {
+export async function lookAt(url, tell, pc, { brain, age }) {
   tell({ type: 'say', text: 'Opening the link on another PC. I\'ll only look.' });
   const o = await pc.open(url, true);
-  return explain(url, tell, pc, { brain }, o);
+  return explain(url, tell, pc, { brain, age }, o);
 }
 // Reads whatever page the other PC is on now. Used after opening, and again after someone has driven.
-export async function explain(url, tell, pc, { brain }, o) {
+export async function explain(url, tell, pc, { brain, age }, o) {
   const seen = await pc.traps(), traps = readTraps(seen.caught, seen.text);
   const r = await read(url, tell, pc, { brain }, o);
   if (r.secret) traps.push({ text: WORDS, bad: true });
   for (const t of traps) tell({ type: 'say', text: t.text, bad: t.bad, trap: true });
-  return withTraps({ ...r, traps });
+  const made = age ? await age(r.arrived || new URL(url).hostname) : null;
+  if (made) tell({ type: 'say', text: made.text, note: made.young, age: true });
+  return withTraps(withAge({ ...r, traps }, made));
+}
+// A brand new address is a reason to be careful, never proof. An old one never makes the answer better.
+export function withAge(r, made) {
+  if (!made?.young) return r;
+  const why = `${made.text} Scam sites are often this new, but so are some honest ones.`;
+  return r.verdict === 'nothing' || r.verdict === 'unknown' ? { ...r, verdict: 'careful', why } : { ...r, why: `${r.why} ${made.text}` };
 }
 // What the bait caught can only make the answer worse, never better.
 export function withTraps(r) {

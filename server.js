@@ -2,6 +2,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
+import { makeAge } from './age.js';
 import { makeBrain } from './brain.js';
 import { clickFirst } from './clicker.js';
 import { sortLink } from './links.js';
@@ -17,7 +18,7 @@ if (onSprite && !password) throw new Error('Set a password first.');
 const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHash('sha256').update(s).digest();
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
-const brain = makeBrain(conf.openai, conf.exa);
+const brain = makeBrain(conf.openai, conf.exa), age = makeAge();
 let busy = false, drive = null;
 const wipe = async pc => { drive = null; try { await pc.close(); busy = false; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
 
@@ -42,11 +43,11 @@ createServer(async (q, r) => {
   busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
   let last;
-  try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
+  try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain, age }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
   // A real page stays open for a minute, in case the person wants to drive.
   if (last.drive) {
-    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say' && !m.trap) said.push(m); }, pc, { brain }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
+    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say' && !m.trap) said.push(m); }, pc, { brain, age }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
     tell({ ...last, drive: drive.token }); return r.end();
   }
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.

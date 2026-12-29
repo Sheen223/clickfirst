@@ -32,6 +32,10 @@ The other PC carries two things for a bad link to grab at (`traps.js`):
 
 What the bait catches can only make the answer worse, never better.
 
+## How old is this address?
+
+It asks the official registry when the website's address was registered (`age.js`). Under 60 days old means "Be careful with this one", because many scam sites are brand new. An old address never makes the answer better. Only the address is sent, never the full link, and some endings, such as .io, don't publish an age.
+
 ## How it's built
 
 There are two Sprites.
