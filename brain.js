@@ -2,8 +2,8 @@
 // It can only choose from what is on the page, and it never gives the verdict.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 export const FAKE = { email: 'sam.example@example.com', password: 'not-a-real-password', card: '4242 4242 4242 4242', text: 'Sam Example' };
-const KINDS = Object.keys(FAKE), TEMPTING = /download|continue|install|next|claim|play|allow|update|verify|connect|robot/i;
-export const kindOf = f => f.type === 'password' ? 'password' : /card|cvv|cvc/i.test(f.label) ? 'card' : f.type === 'email' || /e-?mail/i.test(f.label) ? 'email' : 'text';
+const KINDS = Object.keys(FAKE), TEMPTING = /download|continue|install|next|claim|play|allow|update|verify|connect|robot|release|pay|redeliver|reschedule|confirm/i;
+export const kindOf = f => f.type === 'password' ? 'password' : /card|cvv|cvc|long number|number on the front|expiry/i.test(f.label) ? 'card' : f.type === 'email' || /e-?mail/i.test(f.label) ? 'email' : 'text';
 const fresh = (page, done) => page.actions.filter(a => a.text && !done.has(page.url + '|' + a.text));
 
 // Simple rules, used on a PC without OpenAI, or if OpenAI stops answering.

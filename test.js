@@ -10,7 +10,7 @@ if (!['server', 'page'].includes(part)) throw new Error('Say which part: server 
 const root = mkdtempSync(join(tmpdir(), 'click-test-'));
 const left = () => readdirSync(root).filter(f => f.startsWith('another-pc-')).length, before = left();
 const server = spawn(process.execPath, ['server.js'], { cwd: import.meta.dirname, env: { ...process.env, PORT, PACE: 150, TEMP: root, TMP: root, TMPDIR: root }, stdio: ['ignore', 'pipe', 'inherit'] });
-const lockedServer = part === 'server' && spawn(process.execPath, ['server.js'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4331, PASSWORD: 'right' }, stdio: ['ignore', 'pipe', 'inherit'] });
+const lockedServer = part === 'server' && spawn(process.execPath, ['server.js'], { cwd: import.meta.dirname, env: { ...process.env, PORT: 4331, PASSWORD: 'right', FREE: 1, PACE: 50 }, stdio: ['ignore', 'pipe', 'inherit'] });
 await Promise.all([server, lockedServer].filter(Boolean).map(s => new Promise(r => s.stdout.once('data', r))));
 const post = url => fetch(base + '/click', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ url }) });
 const click = async p => (await (await post(bait + p)).text()).trim().split('\n').map(JSON.parse);
@@ -28,8 +28,10 @@ try {
   assert(!day(0).changes.some(c => c.bad), 'looks fine today'); assert.match(text(1), /start every time/); assert.match(text(1), /home page/);
   assert.match(text(3), /locked 4 of your files/); assert.match(text(3), /collect\.example/);
   assert.equal(left(), before, 'the other PC is wiped');
-  const locked = await fetch('http://127.0.0.1:4331/click', { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': 'wrong' }, body: JSON.stringify({ url: 'http://127.0.0.1:4331/practice/bus-times' }) });
-  assert.equal(locked.status, 401, 'needs the password');
+  const L = 'http://127.0.0.1:4331', ask = async (url, pw) => { const r = await fetch(L + '/click', { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': pw }, body: JSON.stringify({ url }) }); return [r.status, await r.text()]; };
+  assert.equal((await ask('https://example.com', 'wrong'))[0], 401, 'real links need the password'); assert.equal((await ask('https://example.com', 'right'))[0], 403, 'real links are off here'); assert.equal((await ask('nonsense', ''))[0], 400);
+  const open = await ask(L + '/practice/bus-times', ''); assert.equal(open[0], 200, 'practice links are open to all'); assert.match(open[1], /"nothing"/); assert.equal((await ask(L + '/practice/bus-times', ''))[0], 503, 'but only so many'); assert.equal((await ask(L + '/practice/bus-times', 'right'))[0], 200, 'the password skips the limit');
+  assert.equal((await fetch(L + '/drive', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"token":"x","do":"start"}' })).status, 401);
   console.log('server checks passed');
  } else {
   prof = mkdtempSync(join(tmpdir(), 'ui-test-')); ui = await openChrome({ profile: prof, width: 1300, height: 900 });

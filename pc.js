@@ -23,9 +23,9 @@ const LOOK = `(() => {
     actions: A.slice(0, 40).map((e, i) => ({ i, text: (e.innerText || e.value || '').trim().slice(0, 80), submit: !!e.form && e.type === 'submit', at: at(e) })) };
 })()`;
 
-// Windows can hold a just-closed Chrome's folder for a few seconds, so keep trying for ten.
+// Windows can hold a just-closed Chrome's folder for a few seconds, so keep trying for thirty.
 export async function wipe(dir) {
-  for (let i = 0; ; i++) { try { return rmSync(dir, { recursive: true, force: true }); } catch (e) { if (i === 40) throw e; await sleep(250); } }
+  for (let i = 0; ; i++) { try { return rmSync(dir, { recursive: true, force: true }); } catch (e) { if (i === 120) throw e; await sleep(250); } }
 }
 
 export function makePC({ onSprite = false } = {}) {

@@ -20,6 +20,7 @@ const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComp
 const html = { 'content-type': 'text/html; charset=utf-8' };
 const brain = makeBrain(conf.openai, conf.exa), age = makeAge();
 const FILES = { 'style.css': 'text/css', 'gabarito.woff2': 'font/woff2', 'text.woff2': 'font/woff2', 'text-bold.woff2': 'font/woff2', 'proof.png': 'image/png' }, VIEWS = { '/': 'index.html', '/check': 'check.html', '/result': 'check.html' };
+const FREE = Number(process.env.FREE || 40), freeRuns = []; // practice runs an hour without the password
 let busy = false, drive = null, wiped = 0;
 const wipe = async pc => { drive = null; try { await pc.close(); busy = false; wiped++; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
 
@@ -32,16 +33,20 @@ createServer(async (q, r) => {
   if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real, wiped });
   if (q.method !== 'POST' || (path !== '/click' && path !== '/drive')) { r.writeHead(404); return r.end(); }
   if (q.headers['content-type'] !== 'application/json') return no(415, 'Send JSON.');
-  if (!right(q)) return no(401, 'That password isn\'t right.');
   let body = ''; for await (const c of q) { body += c; if (body.length > 5000) return no(413, 'That link is too long.'); }
   if (path === '/drive') {
+    if (!right(q)) return no(401, 'That password isn\'t right.');
     let o; try { o = JSON.parse(body); } catch { return no(400, 'Send JSON.'); }
     if (!drive || o.token !== drive.token) return no(410, 'That PC has been wiped.');
     try { const v = await drive.act(o); return v ? json(200, v) : no(410, 'Time\'s up. That PC is being wiped.'); } catch (e) { console.error(e); return no(500, 'That didn\'t work. Try again.'); }
   }
   let link; try { link = sortLink(JSON.parse(body).url, { origin, real: onSprite && conf.real === true }); } catch { return no(400, 'That doesn\'t look like a link.'); }
+  // Practice links are open to everyone, up to a limit. Anything else needs the password.
+  const free = link.mode === 'practice' && !right(q);
+  if (link.code !== 400 && link.mode !== 'practice' && !right(q)) return no(401, 'Real links need the right password. Practice links don\'t.');
   if (link.error) return no(link.code, link.error);
   if (busy) return no(429, 'The other PC is busy. Try again in a moment.');
+  if (free) { const now = Date.now(); while (freeRuns[0] < now - 36e5) freeRuns.shift(); if (freeRuns.length >= FREE) return no(503, 'Lots of people are trying the practice links. Please come back in a little while.'); freeRuns.push(now); }
   busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
   tell({ type: 'start', wiped });

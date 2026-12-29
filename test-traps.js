@@ -21,6 +21,7 @@ const look = async (p, tap) => { const o = await pc.open(base + p, true); if (ta
 try {
   const coins = await clickFirst(base + '/practice/coins', () => {}, pc, { pace: 50 }); assert.equal(coins.verdict, 'bad'); assert.match(coins.traps.map(t => t.text).join(' '), /take all of one kind/);
   const robot = await clickFirst(base + '/practice/robot', () => {}, pc, { pace: 50 }); assert.equal(robot.verdict, 'bad'); assert.match(robot.traps[0].text, /secretly copied a command/);
+  const parcel = await clickFirst(base + '/practice/parcel', () => {}, pc, { pace: 50 }); assert.equal(parcel.verdict, 'bad', 'the parcel is caught even without the AI'); assert(parcel.asked.includes('card'));
   assert.equal((await clickFirst(base + '/practice/bus-times', () => {}, pc, { pace: 50 })).verdict, 'nothing');
   const p = await look('/permit', true); assert.equal(p.verdict, 'bad'); assert.match(p.why, /signature that lets it take/); assert.equal((await pc.look()).title, 'refused 4001', 'the wallet always says no');
   assert.equal((await look('/oldcopy', true)).verdict, 'bad'); assert.equal((await look('/load')).verdict, 'bad', 'caught without a tap');
