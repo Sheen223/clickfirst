@@ -9,7 +9,7 @@ const { secret } = JSON.parse(readFileSync('/etc/clickfirst.json', 'utf8')), key
 if (spawnSync('nft', ['-f', new URL('./wall.nft', import.meta.url).pathname], { stdio: 'inherit' }).status !== 0) throw new Error('The wall did not go up.');
 const pc = makePC({ onSprite: true }); let mark = null;
 const orders = {
-  ...Object.fromEntries(['open', 'look', 'photo', 'fill', 'click', 'download', 'future', 'tap', 'scroll', 'back', 'where'].map(n => [n, pc[n]])),
+  ...Object.fromEntries(['open', 'look', 'photo', 'fill', 'click', 'download', 'future', 'tap', 'scroll', 'back', 'where', 'traps'].map(n => [n, pc[n]])),
   mark: v => { mark = v; }, marked: () => mark,
   async rewind(id) {
     if (!/^v\d+$/.test(id)) throw new Error('bad snapshot name');

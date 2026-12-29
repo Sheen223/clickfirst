@@ -23,6 +23,8 @@ try {
   for (const bad of [{ code: 500, body: {} }, say({}, { status: 'incomplete' }), { body: { status: 'completed', output: [{ content: [{ type: 'refusal', refusal: 'no' }] }] } }]) { reply = bad; assert((await brain.decide(page, new Set(), [])).fallback); }
   const n = calls; writeFileSync(ledger, JSON.stringify({ usd: 0.00999 })); reply = say({ note: 'n', move: 'stop', button: -1, fields: [] });
   assert((await brain.decide(page, new Set(), [])).fallback); assert.equal((await brain.story({ asked: [], timeline: [] }, [])).story, ''); assert.equal(calls, n, 'never asks past the limit');
+  writeFileSync(ledger, JSON.stringify({ usd: 0 })); reply = say({ says_it_is: 'x', address_fits: 'yes', story: 's' });
+  const cut = await brain.look({ ...page, text: 'party \ud83c' + '\u0000' }, 'a.example', null); assert.equal(cut.address_fits, 'yes'); assert(!/\\ud83c|\\u0000/.test(sent.input[1].content[0].text), 'broken letters are cleaned');
   // Finding the real thing
   writeFileSync(ledger, JSON.stringify({ usd: 0 })); let searches = 0, results;
   const shop = createServer((q, r) => { searches++; q.resume(); r.end(JSON.stringify({ results })); }); await new Promise(r => shop.listen(0, '127.0.0.1', r));

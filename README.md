@@ -23,6 +23,15 @@ Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app
 
 **Let me drive:** after opening a real link, you can drive the other PC yourself for two minutes. Tap the picture and it taps the same spot, so you can go deeper or prove you're human. You can't type, and downloads are still refused.
 
+## The bait
+
+The other PC carries two things for a bad link to grab at (`traps.js`):
+
+- **A pretend crypto wallet.** It's empty, has no keys and always says no. If a page asks it for permission to take coins, you're told in plain words.
+- **A watched clipboard.** Some fake "prove you're human" pages copy a command and tell you to paste it into your computer. This catches the command.
+
+What the bait catches can only make the answer worse, never better.
+
 ## How it's built
 
 There are two Sprites.
@@ -45,6 +54,8 @@ There are two Sprites.
 
 - On real links the agent only looks at the first page. After that you can drive. Some sites block computers like this one, and then it says it couldn't check.
 - It only runs the practice program included here, which is harmless and only touches made-up files.
+- It won't notice a page that attacks the browser silently.
+- Wallet requests are only seen if someone taps "Connect wallet". On real links, that's you, while driving.
 - It never says a link is safe. Bad pages can hide when they are being tested.
 - It misses programs that wait for days without checking the date.
 - Sprites run Linux, so it can't show what a Windows program would do.
@@ -58,7 +69,7 @@ You need Node 22 or newer and Google Chrome. There is nothing to install and no 
 npm start
 ```
 
-Then open http://127.0.0.1:4100. To run the checks: `npm run test:server`, `npm run test:page`, `npm run test:look` and `npm run test:brain`.
+Then open http://127.0.0.1:4100. To run the checks: `npm run test:server`, `npm run test:page`, `npm run test:look`, `npm run test:traps` and `npm run test:brain`.
 
 ## Put it on Fly.io
 

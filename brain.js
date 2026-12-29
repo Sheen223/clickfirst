@@ -2,7 +2,7 @@
 // It can only choose from what is on the page, and it never gives the verdict.
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 export const FAKE = { email: 'sam.example@example.com', password: 'not-a-real-password', card: '4242 4242 4242 4242', text: 'Sam Example' };
-const KINDS = Object.keys(FAKE), TEMPTING = /download|continue|install|next|claim|play|allow|update|verify/i;
+const KINDS = Object.keys(FAKE), TEMPTING = /download|continue|install|next|claim|play|allow|update|verify|connect|robot/i;
 export const kindOf = f => f.type === 'password' ? 'password' : /card|cvv|cvc/i.test(f.label) ? 'card' : f.type === 'email' || /e-?mail/i.test(f.label) ? 'email' : 'text';
 const fresh = (page, done) => page.actions.filter(a => a.text && !done.has(page.url + '|' + a.text));
 
@@ -40,14 +40,15 @@ export function makeBrain(conf, exa) {
   const { url, model = 'gpt-6-luna', cap, ledger, priceIn = 0.10, priceOut = 0.50 } = conf;
   const spent = () => existsSync(ledger) ? JSON.parse(readFileSync(ledger, 'utf8')).usd : 0;
   async function ask(name, schema, system, data, image) {
-    const text = JSON.stringify(data), most = 400;
+    // Pages can hold broken letters, such as an emoji cut in half, which OpenAI refuses.
+    const text = JSON.stringify(data, (k, v) => typeof v === 'string' ? v.toWellFormed().replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, ' ') : v), most = 400;
     // Count the worst case before asking, so the total can never pass the limit.
     const worst = ((system.length + text.length + JSON.stringify(schema).length + (image ? 5000 : 0)) * priceIn + most * priceOut) / 1e6, before = spent();
     if (!(before + worst <= cap)) throw new Error('OpenAI limit reached');
     writeFileSync(ledger, JSON.stringify({ usd: before + worst }));
     const r = await fetch(url + '/v1/responses', { method: 'POST', headers: { 'content-type': 'application/json' }, signal: AbortSignal.timeout(20000),
       body: JSON.stringify({ model, reasoning: { effort: 'none' }, max_output_tokens: most, store: false, text: { format: { type: 'json_schema', name, strict: true, schema } }, input: [{ role: 'system', content: system }, { role: 'user', content: [{ type: 'input_text', text: 'Page data:\n' + text }, ...(image ? [{ type: 'input_image', image_url: 'data:image/jpeg;base64,' + image, detail: 'low' }] : [])] }] }) });
-    if (!r.ok) throw new Error(`OpenAI ${r.status} ${(await r.text()).slice(0, 300)}`);
+    if (!r.ok) throw new Error(`OpenAI ${r.status} ${(await r.text()).replace(/\s+/g, ' ').slice(0, 300)}`);
     const j = await r.json(), out = (j.output || []).flatMap(o => o.content || []).find(c => c.type === 'output_text');
     if (j.usage) writeFileSync(ledger, JSON.stringify({ usd: spent() - worst + (j.usage.input_tokens * priceIn + j.usage.output_tokens * priceOut) / 1e6 }));
     if (j.status !== 'completed' || !out) throw new Error('OpenAI gave no usable answer');
@@ -64,7 +65,8 @@ export function makeBrain(conf, exa) {
   const tidy = (s, n) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
   return {
     async look(page, address, image) {
-      try { const a = await ask('look', obj({ says_it_is: str, address_fits: { type: 'string', enum: ['yes', 'no', 'unsure'] }, story: str }), LOOK, { address, title: page.title, text: page.text, boxes: page.fields.map(f => f.label), buttons: page.actions.slice(0, 15).map(b => b.text) }, image); return { ...a, says_it_is: tidy(a.says_it_is, 50), story: tidy(a.story, 320) }; }
+      const go = image => ask('look', obj({ says_it_is: str, address_fits: { type: 'string', enum: ['yes', 'no', 'unsure'] }, story: str }), LOOK, { address, title: page.title, text: page.text, boxes: page.fields.map(f => f.label), buttons: page.actions.slice(0, 15).map(b => b.text) }, image);
+      try { const a = await go(image).catch(e => { console.error('Trying again without the picture:', e.message); return go(null); }); return { ...a, says_it_is: tidy(a.says_it_is, 50), story: tidy(a.story, 320) }; }
       catch (e) { console.error(e); return null; }
     },
     // For a site that won't let us in: whose address is it?

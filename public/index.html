@@ -21,12 +21,13 @@ button{font:inherit;cursor:pointer}#go{width:100%;margin-top:10px;padding:14px;b
 .time{display:none;margin-top:16px;padding-right:8px}.time input{width:100%;accent-color:#d6291d;height:30px}.stops{position:relative;height:22px;font-size:14px}.stops span{position:absolute;white-space:nowrap;transform:translateX(-50%)}.stops span:first-child{transform:none}.stops span:last-child{transform:translateX(-100%)}
 .stand{width:34%;height:34px;margin:auto;background:#cfc6ab;border:3px solid #14202b;border-top:0}
 #end{display:none;margin-top:22px;background:#fff;border:3px solid #14202b;padding:18px 20px}#end h2{margin:0 0 8px;font-size:25px;letter-spacing:-.03em}#real{margin-top:16px;padding-top:14px;border-top:3px solid #14202b}#real a{color:#0b5c2c;font-weight:bold;font-size:20px}#real small{display:block;margin-top:4px;font-size:14px}#story{margin:0 0 12px}#story:empty{display:none}#end ul{margin:0;padding-left:20px}#end.isbad h2{color:#b01c12}
+@media(min-width:861px){.pc{max-width:max(420px,calc((100vh - 250px)*1.47 + 50px));margin:0 auto}}
 @media(max-width:860px){main{display:flex;flex-direction:column;align-items:stretch;gap:12px;padding:22px 16px}main>section:first-child{display:contents}h1{margin:0}.try{margin:0}#log{order:3;margin:0}.pc{padding:12px}.stops{font-size:12px}#desk{grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:8px;padding:8px}.file i{height:32px;width:28px}.file.photo i{width:38px}}
 @media(prefers-reduced-motion:reduce){#hand{transition:none}}
 </style></head><body><main>
 <section><h1>Not sure? Let another PC click it first.</h1>
 <form id="f"><label for="url">Paste the link</label><input id="url" type="url" required placeholder="https://" autocomplete="off"><div id="lock" hidden><label for="pw" style="margin-top:10px">Password</label><input id="pw" type="password" autocomplete="current-password"></div><button id="go">Click it for me</button></form>
-<p class="try">Practice links: <button data-p="/practice/free-player">a free video player</button>, <button data-p="/practice/parcel">a missed parcel</button> or <button data-p="/practice/bus-times">bus times</button></p>
+<p class="try">Practice links: <button data-p="/practice/free-player">a free video player</button>, <button data-p="/practice/parcel">a missed parcel</button>, <button data-p="/practice/coins">free coins</button>, <button data-p="/practice/robot">a robot check</button> or <button data-p="/practice/bus-times">bus times</button></p>
 <p class="try" id="realnote" hidden>Real links work too. I only look at them: I don't type anything or run downloads. Don't paste private links, such as password resets.</p>
 <ol id="log" aria-live="polite"></ol></section>
 <section><div class="pc"><div class="screen"><div id="off">The other PC is waiting.</div><img id="shot" alt="What the other PC sees" hidden><div id="hand"></div><div id="desk"></div></div>
@@ -40,11 +41,11 @@ fetch('/config').then(r => r.json()).then(c => { $('lock').hidden = !c.locked; $
 const say = (t, bad, note) => { const li = document.createElement('li'); li.textContent = t; if (bad) li.className = 'bad'; else if (note) li.className = 'note'; $('log').append(li); };
 document.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { $('url').value = location.origin + b.dataset.p; $('url').focus(); });
 function reset() { $('log').textContent = ''; $('desk').style.display = $('time').style.display = $('end').style.display = $('hand').style.display = 'none'; $('shot').hidden = true; $('off').style.display = 'grid'; $('off').textContent = 'Starting up...'; $('drive').hidden = true; stopDriving(); }
-let token = null, poll = null, acting = false, left = 0, clock = null, sawFile = false;
+let token = null, poll = null, acting = false, left = 0, clock = null, sawFile = false, shown = new Set();
 const pic = image => { $('off').style.display = 'none'; $('shot').hidden = false; $('shot').src = 'data:image/jpeg;base64,' + image; };
 const post = (path, body) => fetch(path, { method: 'POST', headers: { 'content-type': 'application/json', 'x-password': encodeURIComponent($('pw').value) }, body: JSON.stringify(body) });
 function stopDriving() { clearInterval(poll); clearInterval(clock); poll = clock = null; document.body.classList.remove('driving', 'wait'); $('wheel').hidden = true; $('hand').style.display = 'none'; }
-function offerDrive(t) { token = t; $('drive').hidden = !t; $('take').hidden = false; $('wheel').hidden = true; $('tip').textContent = 'Tap around this page yourself, on the other PC. If it asks you to prove you\'re human, you can.'; }
+function offerDrive(t) { token = t; shown = new Set(); $('drive').hidden = !t; $('take').hidden = false; $('wheel').hidden = true; $('tip').textContent = 'Tap around this page yourself, on the other PC. If it asks you to prove you\'re human, you can.'; }
 async function order(o, quiet) {
   if (!token || (acting && quiet)) return; while (acting) await new Promise(r => setTimeout(r, 60));
   acting = true; if (!quiet) document.body.classList.add('wait');
@@ -52,7 +53,7 @@ async function order(o, quiet) {
     const r = await post('/drive', { token, ...o }), m = await r.json();
     if (r.status === 410) { stopDriving(); $('drive').hidden = true; token = null; say(m.error); return; }
     if (!r.ok) { if (!quiet) say(m.error, true); return; }
-    if (m.image) { pic(m.image); left = m.left; if (m.file && !sawFile) { sawFile = true; say('It tried to give you a file called ' + m.file + '. I refused it.', true); } }
+    if (m.image) { pic(m.image); left = m.left; for (const t of m.traps || []) if (!shown.has(t.text)) { shown.add(t.text); say(t.text, t.bad); } if (m.file && !sawFile) { sawFile = true; say('It tried to give you a file called ' + m.file + '. I refused it.', true); } }
     return m;
   } catch { if (!quiet) say('I lost touch with the other PC.', true); }
   finally { acting = false; document.body.classList.remove('wait'); $('hand').style.display = 'none'; }
@@ -75,12 +76,12 @@ function showDay() {
 }
 $('day').oninput = showDay;
 function finish(m) {
-  result = m; if (typeof m.drive === 'string') offerDrive(m.drive); $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
+  result = m; if (typeof m.drive === 'string') { offerDrive(m.drive); for (const t of m.traps || []) shown.add(t.text); } $('hand').style.display = 'none'; $('end').style.display = 'block'; $('end').className = m.verdict === 'bad' ? 'isbad' : '';
   $('verdict').textContent = { bad: 'Don\'t open this.', careful: 'Be careful with this one.', nothing: 'I saw nothing bad.', unknown: 'I couldn\'t check this.' }[m.verdict];
   $('story').textContent = m.story || '';
   $('real').hidden = m.verdict !== 'bad' && m.verdict !== 'careful'; $('real').replaceChildren();
   if (m.real) { const a = document.createElement('a'), s = document.createElement('small'); a.href = m.real.url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = m.real.name + ' (' + m.real.site + ')'; s.textContent = 'I found this by searching. I haven\'t opened it for you.'; $('real').append('Try this instead: ', a, s); }
-  else $('real').textContent = 'If you were expecting this, don\'t use the link. Type the company\'s own address yourself, or call them.'; $('why').textContent = m.why || { nothing: 'That doesn\'t prove it\'s safe. Some bad links hide when they are being tested.', careful: 'It asked for a password or gave me a file. Only go on if you were expecting that.', unknown: 'The page didn\'t open, so I can\'t tell you anything about it.', bad: 'It asked for things it has no reason to want.' }[m.verdict];
+  else $('real').textContent = 'If you were expecting this, don\'t use the link. Type the company\'s own address yourself, or call them.'; $('why').textContent = m.why || { nothing: 'That doesn\'t prove it\'s safe. Some bad links hide when they are being tested.', careful: 'It asked for a password or gave me a file. Only go on if you were expecting that.', unknown: 'The page didn\'t open, so I can\'t tell you anything about it.', bad: (m.traps || []).find(t => t.bad)?.text || 'It asked for things it has no reason to want.' }[m.verdict];
   if (m.timeline.length) { line = m.timeline; $('day').max = line.length - 1; $('day').value = 0; $('stops').replaceChildren(...line.map((d, i) => { const s = document.createElement('span'); s.textContent = NAMES[d.day]; s.style.left = i / (line.length - 1) * 100 + '%'; return s; })); $('desk').style.display = 'grid'; $('time').style.display = 'block'; say('Slide the date to see what happens next.'); showDay(); }
 }
 $('f').onsubmit = async e => {
@@ -91,7 +92,7 @@ $('f').onsubmit = async e => {
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';
     for (;;) { const { value, done } = await reader.read(); if (done) break; buf += value; const parts = buf.split('\n'); buf = parts.pop();
       for (const p of parts) { const m = JSON.parse(p);
-        if (m.type === 'say') say(m.text, m.bad, m.note);
+        if (m.type === 'say') { say(m.text, m.bad, m.note); if (m.trap) shown.add(m.text); }
         if (m.type === 'error') { ended = true; say(m.text, true); }
         if (m.type === 'screen') { pic(m.image); $('hand').style.display = m.at ? 'block' : 'none'; if (m.at) { $('hand').style.left = m.at[0] / 10 + '%'; $('hand').style.top = m.at[1] / 6.8 + '%'; } }
         if (m.type === 'done') { ended = true; finish(m); } } }

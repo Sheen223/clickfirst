@@ -46,7 +46,7 @@ createServer(async (q, r) => {
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
   // A real page stays open for a minute, in case the person wants to drive.
   if (last.drive) {
-    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say') said.push(m); }, pc, { brain }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
+    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say' && !m.trap) said.push(m); }, pc, { brain }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
     tell({ ...last, drive: drive.token }); return r.end();
   }
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.

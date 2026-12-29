@@ -1,5 +1,6 @@
 // Lets the person drive the other PC for a short while: tap, scroll and go back. There is no way to type.
 import { randomBytes } from 'node:crypto';
+import { readTraps } from './traps.js';
 export function startDrive(pc, { finish, onEnd, hold = 60000, limit = 120000 }) {
   const token = randomBytes(16).toString('hex'); let ends = Date.now() + hold, claimed = false, over = false, line = Promise.resolve();
   const end = () => { if (over) return; over = true; clearTimeout(timer); line = line.catch(() => {}).then(onEnd); };
@@ -13,7 +14,7 @@ export function startDrive(pc, { finish, onEnd, hold = 60000, limit = 120000 }) 
       if (o.do !== 'done' && !Object.hasOwn(orders, o.do)) return Promise.reject(new Error('unknown order'));
       if (!claimed && o.do !== 'done') { claimed = true; ends = Date.now() + limit; clearTimeout(timer); timer = setTimeout(end, limit + 5000); }
       if (o.do === 'done') { const last = line.catch(() => {}).then(() => o.quick ? null : finish()); over = true; clearTimeout(timer); line = last.catch(() => {}).then(onEnd); return last.then(r => r || { ended: true }); }
-      const next = line.catch(() => {}).then(async () => { await orders[o.do](o); return { image: await pc.photo(), ...(await pc.where()), left: Math.max(0, Math.round((ends - Date.now()) / 1000)) }; });
+      const next = line.catch(() => {}).then(async () => { await orders[o.do](o); const t = await pc.traps(); return { image: await pc.photo(), traps: readTraps(t.caught, t.text), ...(await pc.where()), left: Math.max(0, Math.round((ends - Date.now()) / 1000)) }; });
       line = next; return next;
     }
   };

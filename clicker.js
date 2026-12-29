@@ -1,10 +1,11 @@
 // Clicks a link like a trusting person would, and reports what it sees. "pc" does the actual clicking.
 import { sleep } from './chrome.js';
 import { FAKE, kindOf, makeBrain } from './brain.js';
+import { readTraps } from './traps.js';
 const WANTS = { password: 'a password', card: 'a card number', email: 'an email address', text: 'some details' };
 
 export async function clickFirst(url, tell, pc, { pace = 900, brain = makeBrain() } = {}) {
-  const facts = { asked: [], download: null, ran: false, timeline: [] };
+  const facts = { asked: [], download: null, ran: false, timeline: [], traps: [] };
   const show = async at => tell({ type: 'screen', image: await pc.photo(), at });
   tell({ type: 'say', text: 'Opening the link on another PC.' });
   const opened = await pc.open(url); await sleep(pace); await show();
@@ -30,6 +31,9 @@ export async function clickFirst(url, tell, pc, { pace = 900, brain = makeBrain(
     await show(move.target.at); await sleep(pace);
     await pc.click(move.target.i); await sleep(Math.max(pace, 300)); await show();
     facts.download = await pc.download();
+    const t = await pc.traps(), now = readTraps(t.caught, t.text);
+    for (const x of now) if (!facts.traps.some(y => y.text === x.text)) { facts.traps.push(x); trail.push(x.text); tell({ type: 'say', text: x.text, bad: x.bad }); }
+    if (facts.traps.some(x => x.bad)) break;
   }
   if (facts.download) {
     tell({ type: 'say', text: `It gave me a program called ${facts.download.name}.`, bad: true });
@@ -47,7 +51,7 @@ export async function clickFirst(url, tell, pc, { pace = 900, brain = makeBrain(
 // Plain code gives the verdict, never the AI.
 export function judge(f) {
   const harm = f.timeline.some(d => d.changes.some(c => c.bad));
-  if (harm || f.asked.includes('card') || (f.asked.includes('password') && f.download)) return 'bad';
-  if (f.asked.includes('password') || f.download) return 'careful';
+  if (harm || f.traps?.some(t => t.bad) || f.asked.includes('card') || (f.asked.includes('password') && f.download)) return 'bad';
+  if (f.asked.includes('password') || f.download || f.traps?.length) return 'careful';
   return 'nothing';
 }
