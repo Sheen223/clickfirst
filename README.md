@@ -2,7 +2,7 @@
 
 Someone sends you a link and you're not sure about it. Paste it here, and a different computer clicks it for you. You watch what happens, then that computer is wiped.
 
-Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app (clicking needs a password).
+Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app (practice links are open to everyone, real links need a password).
 
 ## What it does
 
