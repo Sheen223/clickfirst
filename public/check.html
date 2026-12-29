@@ -120,5 +120,7 @@ $('f').onsubmit = async e => {
   } catch { const t = 'I can\'t reach the other PC. Please try again.'; if (running) say(t, true); else $('problem').textContent = t; }
   finally { if ($('idle').textContent === 'Watching what it does...' && !$('idle').hidden) { $('idle').textContent = 'No answer this time.'; watchWipe(); } running = false; $('go').disabled = false; $('go').textContent = 'Click it for me'; }
 };
+// The landing page can point at one practice link, such as /check#coins.
+if (/^#[a-z-]+$/.test(location.hash) && document.querySelector(`[data-p="/practice/${location.hash.slice(1)}"]`)) $('url').value = location.origin + '/practice/' + location.hash.slice(1);
 view(location.pathname); picked();
 </script></body></html>
