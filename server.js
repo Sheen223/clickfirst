@@ -19,7 +19,7 @@ const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHas
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
 const brain = makeBrain(conf.openai, conf.exa), age = makeAge();
-const FILES = { 'style.css': 'text/css', 'gabarito.woff2': 'font/woff2', 'text.woff2': 'font/woff2', 'text-bold.woff2': 'font/woff2', 'proof.png': 'image/png' }, VIEWS = { '/': 'index.html', '/app': 'app.html' };
+const FILES = { 'style.css': 'text/css', 'gabarito.woff2': 'font/woff2', 'text.woff2': 'font/woff2', 'text-bold.woff2': 'font/woff2', 'proof.png': 'image/png' }, VIEWS = { '/': 'index.html', '/check': 'check.html', '/result': 'check.html' };
 let busy = false, drive = null, wiped = 0;
 const wipe = async pc => { drive = null; try { await pc.close(); busy = false; wiped++; } catch (e) { console.error(e, 'STAYING BUSY: the other PC was not wiped'); } };
 
