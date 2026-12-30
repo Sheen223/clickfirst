@@ -52,7 +52,7 @@ async function read(url, tell, pc, { brain }, o) {
   for (const k of new Set(page.fields.map(kindOf))) if (SAY[k]) { facts.asked.push(k); tell({ type: 'say', text: `It asks for ${SAY[k]}. I left it empty.`, bad: true }); }
   const a = await brain.look(page, at, image);
   if (!a) { tell({ type: 'say', text: 'My AI helper isn\'t answering, so I can\'t explain this page.' }); return facts.asked.length ? end(...judgeLook(facts, 'unsure')) : end('unknown', 'I opened it, but I couldn\'t work out what it is.'); }
-  facts.story = a.story;
+  facts.story = a.story; facts.trick = a.trick; facts.excuse = a.excuse;
   if (a.address_fits === 'no') tell({ type: 'say', text: `It says it's ${a.says_it_is}, but ${at} doesn't look like their address.`, bad: true });
   return end(...judgeLook(facts, a.address_fits));
 }

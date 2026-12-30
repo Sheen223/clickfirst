@@ -1,5 +1,6 @@
 // The thinking part. OpenAI picks the next move and explains it in plain words.
 // It can only choose from what is on the page, and it never gives the verdict.
+import { EXCUSES } from './excuses.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 export const FAKE = { email: 'sam.example@example.com', password: 'not-a-real-password', card: '4242 4242 4242 4242', text: 'Sam Example' };
 const KINDS = Object.keys(FAKE), TEMPTING = /download|continue|install|next|claim|play|allow|update|verify|connect|robot|release|pay|redeliver|reschedule|confirm/i;
@@ -21,7 +22,9 @@ Choose one move. "fill": the page has empty boxes; give the kind of each empty b
 "note": one sentence, at most 14 words, starting with "It", saying what this page wants the person to do, such as "It wants you to pay a small fee to get a parcel."`;
 const STORY = `Explain to someone who is not technical what happened when another computer opened a link for them. ${PAGE_RULE}
 The facts are true and checked. Say only what they show. "story": at most 2 short sentences: what it pretended to be, then what it really wanted or did. If it asked for nothing and gave no download, write one sentence saying what the page showed, and nothing else. Never mention data, steps or facts. Do not give advice or a verdict.
-"wanted": what the person was hoping to get, as a plain web search of 2 to 6 words, such as "free video player". Leave out the name used on the page, because it may be made up.`;
+"wanted": what the person was hoping to get, as a plain web search of 2 to 6 words, such as "free video player". Leave out the name used on the page, because it may be made up.
+"trick": the excuse the page uses to get people to act, as a general pattern in 5 to 12 words, such as "a locked account that must be unlocked quickly" or "a prize that has to be claimed". Say nothing about what it asks for. Never include names, web addresses, amounts or anything about the visitor.
+"excuse": the kind of excuse that is. "fee": a small charge, fine, toll or duty is unpaid. "renewal": a subscription or payment failed. "refund": money is owed to you. "prize": you won something. "giveaway": free coins, tokens or gifts for anyone. "sale": a big discount in a shop. "charity": a donation. "locked": an account is locked or at risk. "software": you need a program or update. "human": prove you are not a robot. "repair": something is broken and needs fixing. "work": a job or easy money. "other": anything else, or not sure.`;
 // Never send someone who was just tricked to a sign-in page.
 export const signIn = u => { const { hostname, pathname } = new URL(u); return /^(accounts?|log-?in|sign-?in|auth|sso|idp?|oauth\d*)\./i.test(hostname) || /(^|[\/_.-])(log[-_]?in|sign[-_]?in|sign[-_]?up|servicelogin|oauth\d*|sso|auth(enticate|orize)?)([\/_.-]|$)/i.test(pathname); };
 const PICK = `A person was tricked by a bad link. Choose the search result that is the official website of a well-known maker of what they wanted, one you already recognise. ${PAGE_RULE}
@@ -30,7 +33,9 @@ const PICK = `A person was tricked by a bad link. Choose the search result that 
 const LOOK = `You are looking at a website for someone who is not technical and wonders whether to trust the link. You get the web address, the page text and a picture. ${PAGE_RULE}
 "says_it_is": the company, organisation or service the page presents itself as, at most 5 words.
 "address_fits": does the web address belong to that company or organisation? "yes" if you know it does, or if the site's name and address plainly match and it does not claim to be a different well-known organisation. "no" only if it presents itself as a well-known organisation and the address is not one that organisation uses. Otherwise "unsure".
-"story": at most 2 short sentences: what this page is, and what it wants the visitor to do. No advice, no verdict.`;
+"story": at most 2 short sentences: what this page is, and what it wants the visitor to do. No advice, no verdict.
+"trick": the excuse the page uses to get people to act, as a general pattern in 5 to 12 words, such as "a locked account that must be unlocked quickly" or "a prize that has to be claimed". Say nothing about what it asks for. Never include names, web addresses, amounts or anything about the visitor.
+"excuse": the kind of excuse that is. "fee": a small charge, fine, toll or duty is unpaid. "renewal": a subscription or payment failed. "refund": money is owed to you. "prize": you won something. "giveaway": free coins, tokens or gifts for anyone. "sale": a big discount in a shop. "charity": a donation. "locked": an account is locked or at risk. "software": you need a program or update. "human": prove you are not a robot. "repair": something is broken and needs fixing. "work": a job or easy money. "other": anything else, or not sure.`;
 
 const OWNER = `A website refused a visit, so only its address is known. ${PAGE_RULE}
 "belongs_to": the well-known company or organisation that normally uses this exact address, at most 4 words, or "" if you do not already recognise it.
@@ -67,8 +72,8 @@ export function makeBrain(conf, exa) {
   const tidy = (s, n) => String(s).replace(/\s+/g, ' ').trim().slice(0, n);
   return {
     async look(page, address, image) {
-      const go = image => ask('look', obj({ says_it_is: str, address_fits: { type: 'string', enum: ['yes', 'no', 'unsure'] }, story: str }), LOOK, { address, title: page.title, text: page.text, boxes: page.fields.map(f => f.label), buttons: page.actions.slice(0, 15).map(b => b.text) }, image);
-      try { const a = await go(image).catch(e => { console.error('Trying again without the picture:', e.message); return go(null); }); return { ...a, says_it_is: tidy(a.says_it_is, 50), story: tidy(a.story, 320) }; }
+      const go = image => ask('look', obj({ says_it_is: str, address_fits: { type: 'string', enum: ['yes', 'no', 'unsure'] }, story: str, trick: str, excuse: { type: 'string', enum: [...Object.keys(EXCUSES), 'other'] } }), LOOK, { address, title: page.title, text: page.text, boxes: page.fields.map(f => f.label), buttons: page.actions.slice(0, 15).map(b => b.text) }, image);
+      try { const a = await go(image).catch(e => { console.error('Trying again without the picture:', e.message); return go(null); }); return { ...a, says_it_is: tidy(a.says_it_is, 50), story: tidy(a.story, 320), trick: tidy(a.trick || '', 200), excuse: a.excuse }; }
       catch (e) { console.error(e); return null; }
     },
     // For a site that won't let us in: whose address is it?
@@ -93,7 +98,7 @@ export function makeBrain(conf, exa) {
       } catch (e) { console.error(e); return { ...rules(page, done), fallback: true }; }
     },
     async story(facts, trail) {
-      try { const a = await ask('story', obj({ story: str, wanted: str }), STORY, { first_page: { title: facts.page?.title || '', text: (facts.page?.text || '').slice(0, 400) }, steps: trail, asked_for: facts.asked, download: facts.download?.name || null, after_running_it: facts.timeline.filter(d => d.changes.length).map(d => ({ days_later: d.day, changes: d.changes.map(c => c.text) })) }); return { story: tidy(a.story, 320), wanted: tidy(a.wanted, 60) }; }
+      try { const a = await ask('story', obj({ story: str, wanted: str, trick: str, excuse: { type: 'string', enum: [...Object.keys(EXCUSES), 'other'] } }), STORY, { first_page: { title: facts.page?.title || '', text: (facts.page?.text || '').slice(0, 400) }, steps: trail, asked_for: facts.asked, download: facts.download?.name || null, after_running_it: facts.timeline.filter(d => d.changes.length).map(d => ({ days_later: d.day, changes: d.changes.map(c => c.text) })) }); return { story: tidy(a.story, 320), wanted: tidy(a.wanted, 60), trick: tidy(a.trick || '', 200), excuse: a.excuse }; }
       catch (e) { console.error(e); return { story: '', wanted: '' }; }
     },
     // Finds the genuine thing. The address always comes from the search, never from the AI.

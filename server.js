@@ -8,6 +8,7 @@ import { clickFirst } from './clicker.js';
 import { sortLink } from './links.js';
 import { startDrive } from './drive.js';
 import { explain, lookAt } from './look.js';
+import { makeMemory } from './memory.js';
 import { farPC, makePC } from './pc.js';
 import { PAGES } from './practice/pages.js';
 const here = p => new URL(p, import.meta.url), CONF = '/etc/clickfirst.json';
@@ -18,7 +19,7 @@ if (onSprite && !password) throw new Error('Set a password first.');
 const program = readFileSync(here('./practice/setup.mjs')), sha = s => createHash('sha256').update(s).digest();
 const right = q => { try { return !password || timingSafeEqual(sha(decodeURIComponent(q.headers['x-password'] || '')), sha(password)); } catch { return false; } };
 const html = { 'content-type': 'text/html; charset=utf-8' };
-const brain = makeBrain(conf.openai, conf.exa), age = makeAge();
+const brain = makeBrain(conf.openai, conf.exa), age = makeAge(), memory = makeMemory(conf.memory);
 const FILES = { 'style.css': 'text/css', 'poster.woff2': 'font/woff2', 'story.woff2': 'font/woff2', 'hand.woff2': 'font/woff2', 'plain.woff2': 'font/woff2', 'plain-bold.woff2': 'font/woff2', 'proof.png': 'image/png' }, VIEWS = { '/': 'index.html', '/check': 'check.html', '/result': 'check.html' };
 const FREE = Number(process.env.FREE || 40), freeRuns = []; // practice runs an hour without the password
 let busy = false, drive = null, wiped = 0;
@@ -50,12 +51,14 @@ createServer(async (q, r) => {
   busy = true; r.writeHead(200, { 'content-type': 'application/x-ndjson', 'cache-control': 'no-store' });
   const tell = m => r.write(JSON.stringify(m) + '\n'), pc = onSprite ? farPC(conf.pc) : makePC();
   tell({ type: 'start', wiped });
-  let last;
-  try { last = { type: 'done', ...(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain, age }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
+  // One visit is remembered once, even if someone drives afterwards.
+  let last, asked = false, seen = null;
+  const recall = async v => { if (v.verdict === 'bad' && !asked) { asked = true; seen = await memory(link.url, v, link.mode === 'practice' ? 'practice' : 'real'); } const { trick, excuse, ...rest } = v; return { ...rest, seen: v.verdict === 'bad' ? seen : null }; };
+  try { last = { type: 'done', ...await recall(await (link.mode === 'look' ? lookAt(link.url, tell, pc, { brain, age }) : clickFirst(link.url, tell, pc, { pace: PACE, brain }))) }; }
   catch (e) { console.error(e); last = { type: 'error', text: 'The other PC stopped working. Please try again.' }; }
   // A real page stays open for a minute, in case the person wants to drive.
   if (last.drive) {
-    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say' && !m.trap) said.push(m); }, pc, { brain, age }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...v, drive: false, said }; } });
+    drive = startDrive(pc, { onEnd: () => wipe(pc), finish: async () => { const said = [], w = await pc.where(), v = await explain(link.url, m => { if (m.type === 'say' && !m.trap) said.push(m); }, pc, { brain, age }, { ok: w.status > 0 && w.status < 400, status: w.status }); return { type: 'done', ...await recall(v), drive: false, said }; } });
     tell({ ...last, drive: drive.token }); return r.end();
   }
   // Here we wipe before answering. On the Sprite the answer comes first, and it stays busy until the rewind is done.
