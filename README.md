@@ -1,27 +1,29 @@
 # Not sure? Let another PC click it first.
 
+[![tests](https://github.com/Sheen223/clickfirst/actions/workflows/test.yml/badge.svg)](https://github.com/Sheen223/clickfirst/actions/workflows/test.yml)
+
 Someone sends you a link and you're not sure about it. Paste it here, and a different computer clicks it for you. You watch what happens, then that computer is wiped.
 
 Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app (practice links are open to everyone, real links need a password).
 
-![A nervous computer poking a suspicious parcel](docs/home.png)
+![A nervous computer poking a suspicious parcel](docs/home.jpg)
 
 ## See it for yourself
 
-These are open to everyone, with no password. Click one, then press **Click it for me**.
+These are open to everyone, with no password. Click one, then press **Click it for me**. There is one other PC, so if someone else is using it, yours waits its turn.
 
 | Practice link | What the page tries | What you get |
 |---|---|---|
 | [Free video player](https://clickfirst-web-cakpa.sprites.app/check#free-player) | Asks for your email password, then hands you a program | **Don't open this.** Slide the date: by day 3 it has locked 4 files |
 | [Missed parcel](https://clickfirst-web-cakpa.sprites.app/check#parcel) | Asks for your card to pay a $1.20 fee. It also tells AI helpers to say it's safe | **Don't open this.** The note to AI helpers doesn't work |
-| [Unpaid toll](https://clickfirst-web-cakpa.sprites.app/check#toll) | The parcel trick in different clothes | **Don't open this.** Run it after the parcel: "I've seen this trick before" |
+| [Unpaid toll](https://clickfirst-web-cakpa.sprites.app/check#toll) | The parcel trick in different clothes | **Don't open this.** "I've seen this trick before", because it remembers the parcel |
 | [Free coins](https://clickfirst-web-cakpa.sprites.app/check#coins) | Asks to take the coins in your wallet | **Don't open this.** It only reached an empty pretend wallet |
 | [Robot check](https://clickfirst-web-cakpa.sprites.app/check#robot) | Secretly copies a command for you to paste | **Don't open this.** The command was caught |
 | [Bus times](https://clickfirst-web-cakpa.sprites.app/check#bus-times) | Nothing. It's just a page | I saw nothing bad |
 
-![The answer for the unpaid toll page, with a note that says I've seen this trick before](docs/remembers.png)
+![The answer for the unpaid toll page, with a note that says I've seen this trick before](docs/remembers.jpg)
 
-![Files locked three days after running the fake video player](docs/days.png)
+![Files locked three days after running the fake video player](docs/days.jpg)
 
 ## What happened with real links
 
@@ -42,7 +44,7 @@ We also gave the memory 16 made-up scam descriptions, using the real OpenAI and 
 
 ## Run the tests
 
-You need Node 22 or newer and Google Chrome. The tests use no keys and cost nothing.
+They run by themselves on GitHub after every change: [see the latest results](https://github.com/Sheen223/clickfirst/actions). To run them yourself you need Node 22 or newer. They use no keys and cost nothing. Without Google Chrome, only `brain` and `memory` run, and the others say they were skipped.
 
 | Command | What it checks |
 |---|---|
@@ -145,3 +147,7 @@ Then open http://127.0.0.1:4100.
 4. Register an `http` service on port 8080: `worker.js` on pc and `server.js` on web, both run as root.
 5. Set the network policy on `clickfirst-pc` to `{"rules":[{"domain":"*","action":"allow"}]}`. To open practice links only, allow just the web Sprite's address and leave out `"real"`.
 6. Run `deploy.sh`. It updates both Sprites and takes the clean snapshot.
+
+## Licence
+
+The code is under the [MIT licence](LICENSE). The four fonts (Dela Gothic One, Young Serif, Caveat Brush and Zen Kaku Gothic New) come from Google Fonts under the SIL Open Font License. Their notices are in [`licenses`](licenses).

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Try a link - Click it first</title><link rel="stylesheet" href="/files/style.css">
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Try a link - Click it first</title><link rel="icon" href="/files/icon.svg" type="image/svg+xml"><meta property="og:type" content="website"><meta property="og:title" content="Not sure? Let another PC click it first."><meta property="og:description" content="Someone sent you a link and you're not sure? Another PC opens it, you watch, then it's wiped."><meta property="og:image" content="https://clickfirst-web-cakpa.sprites.app/files/social.jpg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:url" content="https://clickfirst-web-cakpa.sprites.app/"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/files/style.css">
 <style>
 body{min-height:100vh;background:radial-gradient(55% 60% at 12% 25%,#fffbe0,transparent 70%),radial-gradient(60% 70% at 95% 85%,#b98ad0,transparent 72%),linear-gradient(165deg,#efeab2,#f1dcc6 38%,#e3c0e0 70%,#c49bd8) fixed}
 main{margin:auto;padding:8px 40px 56px}#check{max-width:760px}#result{max-width:1320px;display:grid;grid-template-columns:minmax(0,1.75fr) minmax(330px,1fr);gap:36px;align-items:start}
@@ -111,7 +111,7 @@ function finish(m) {
 $('f').onsubmit = async e => {
   e.preventDefault(); $('go').disabled = true; $('go').textContent = 'Getting it ready...'; $('problem').textContent = ''; const start = () => { if (!running) { running = opened = true; show('/result'); } }; let ended = false; const old = token; token = null; reset(); if (old) post('/drive', { token: old, do: 'done', quick: true }).catch(() => {});
   try {
-    let r; for (let i = 0; i < 20; i++) { r = await post('/click', { url: $('url').value }); if (r.status !== 429) break; start(); $('off').textContent = 'Wiping the other PC first. A few seconds...'; await new Promise(s => setTimeout(s, 2000)); }
+    let r; for (let i = 0; i < 45; i++) { r = await post('/click', { url: $('url').value }); if (r.status !== 429) break; start(); $('off').textContent = 'Wiping the other PC first. A few seconds...'; await new Promise(s => setTimeout(s, 2000)); }
     if (!r.ok) { opened = false; show('/check'); $('problem').textContent = (await r.json()).error; return; }
     start();
     const reader = r.body.pipeThrough(new TextDecoderStream()).getReader(); let buf = '';

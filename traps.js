@@ -34,31 +34,67 @@ export const bait = (wire, practice) => `(() => {
   addEventListener('eip6963:requestProvider', card); card(); setTimeout(() => dispatchEvent(new Event('ethereum#initialized')), 0);
 })()`;
 
-const COMMAND = /powershell|pwsh|\bmshta\b|\bcmd(\.exe)?\s*\/|\biex\b|invoke-(webrequest|expression|restmethod)|\b(curl|wget)\b[^\n]*\|\s*(sudo\s+)?(ba|z)?sh|certutil|rundll32|regsvr32|msiexec|bitsadmin|osascript|base64\s+(-d|--decode)|\\\\[\w.-]+@?\w*\\/i;
-const TOLD_TO_RUN = /win(dows)?(\s*(key|button|logo))?\s*(\+|and)\s*(r|x)\b|ctrl\s*\+\s*v|⌘|paste (it|this|the)|run dialog|open (terminal|powershell|the command)/i;
-const TAKE = 'It asked for permission to take all of one kind of coin from your wallet.', SEND = 'It tried to send your coins to someone else.';
+const COMMAND =
+  /powershell|pwsh|\bmshta\b|\bcmd(\.exe)?\s*\/|\biex\b|invoke-(webrequest|expression|restmethod)|\b(curl|wget)\b[^\n]*\|\s*(sudo\s+)?(ba|z)?sh|certutil|rundll32|regsvr32|msiexec|bitsadmin|osascript|base64\s+(-d|--decode)|\\\\[\w.-]+@?\w*\\/i;
+const TOLD_TO_RUN =
+  /win(dows)?(\s*(key|button|logo))?\s*(\+|and)\s*(r|x)\b|ctrl\s*\+\s*v|⌘|paste (it|this|the)|run dialog|open (terminal|powershell|the command)/i;
+const TAKE = 'It asked for permission to take all of one kind of coin from your wallet.',
+  SEND = 'It tried to send your coins to someone else.';
 function wallet(tx) {
-  const d = String(tx?.data ?? tx?.input ?? '').toLowerCase(), f = d.slice(0, 10); let value = 0n; try { value = BigInt(tx?.value || 0); } catch {}
-  const word = n => { try { return BigInt('0x' + d.slice(10 + n * 64, 74 + n * 64)); } catch { return 0n; } };
-  if (f === '0x095ea7b3' || f === '0x39509351') return word(1) === 0n ? null : word(1) >= 2n ** 96n ? TAKE : 'It asked for permission to take coins from your wallet.';
-  if (f === '0xa22cb465') return word(1) === 0n ? null : 'It asked for permission to take a whole collection from your wallet.';
+  const d = String(tx?.data ?? tx?.input ?? '').toLowerCase(),
+    f = d.slice(0, 10);
+  let value = 0n;
+  try {
+    value = BigInt(tx?.value || 0);
+  } catch {}
+  const word = n => {
+    try {
+      return BigInt('0x' + d.slice(10 + n * 64, 74 + n * 64));
+    } catch {
+      return 0n;
+    }
+  };
+  if (f === '0x095ea7b3' || f === '0x39509351')
+    return word(1) === 0n
+      ? null
+      : word(1) >= 2n ** 96n
+        ? TAKE
+        : 'It asked for permission to take coins from your wallet.';
+  if (f === '0xa22cb465')
+    return word(1) === 0n ? null : 'It asked for permission to take a whole collection from your wallet.';
   if (f === '0xa9059cbb' || f === '0x23b872dd' || f === '0x42842e0e' || value > 0n) return SEND;
-  return d.length > 2 ? 'It asked you to approve something in your wallet that it didn\'t explain.' : null;
+  return d.length > 2 ? "It asked you to approve something in your wallet that it didn't explain." : null;
 }
 // Turns what the bait wrote down into plain words. Ordinary code, no AI.
 export function readTraps(events, text = '') {
-  const out = [], add = (t, bad) => { if (t && !out.some(x => x.text === t)) out.push({ text: t, bad }); };
+  const out = [],
+    add = (t, bad) => {
+      if (t && !out.some(x => x.text === t)) out.push({ text: t, bad });
+    };
   for (const { kind, v } of events) {
     if (kind === 'connect') add('It asked to connect to your crypto wallet. I gave it a pretend one.', false);
     if (kind === 'send' && Array.isArray(v)) for (const tx of v.slice(0, 20)) add(wallet(tx), true);
-    if (kind === 'typed') { if (/permit|order|bulk/i.test(v)) add('It asked for a signature that lets it take coins from your wallet.', true); else add('It asked you to sign something in your wallet.', false); }
+    if (kind === 'typed') {
+      if (/permit|order|bulk/i.test(v)) add('It asked for a signature that lets it take coins from your wallet.', true);
+      else add('It asked you to sign something in your wallet.', false);
+    }
     if (kind === 'blank') add('It asked you to sign a blank cheque with your wallet.', true);
-    if (kind === 'sign') add('It asked you to sign a message with your wallet. Some sites use that to log you in.', false);
+    if (kind === 'sign')
+      add('It asked you to sign a message with your wallet. Some sites use that to log you in.', false);
     if (kind === 'solana') add('It asked you to approve a payment from your wallet.', false);
-    if (kind === 'copy' && COMMAND.test(v)) { if (TOLD_TO_RUN.test(text)) add('It secretly copied a command and told you to paste it into your computer. That is how it would break in.', true); else add('It copied a computer command for you to paste. Don\'t run it unless you came here for it.', false); }
+    if (kind === 'copy' && COMMAND.test(v)) {
+      if (TOLD_TO_RUN.test(text))
+        add(
+          'It secretly copied a command and told you to paste it into your computer. That is how it would break in.',
+          true
+        );
+      else add("It copied a computer command for you to paste. Don't run it unless you came here for it.", false);
+    }
     if (kind === 'peek') add('It tried to read what you last copied.', false);
   }
   return out;
 }
-export const wantsSecretWords = page => /(recovery|seed|secret|backup)[\s\w-]{0,12}(phrase|words)|\b(12|24)[ -]word/i.test(page.text) && page.fields.length > 0;
-export const WORDS = 'It asked for your wallet\'s secret words. Anyone who has them can take everything.';
+export const wantsSecretWords = page =>
+  /(recovery|seed|secret|backup)[\s\w-]{0,12}(phrase|words)|\b(12|24)[ -]word/i.test(page.text) &&
+  page.fields.length > 0;
+export const WORDS = "It asked for your wallet's secret words. Anyone who has them can take everything.";
