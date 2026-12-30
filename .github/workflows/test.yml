@@ -6,14 +6,19 @@ jobs:
   test:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      CHROME: /usr/bin/google-chrome
     strategy:
       fail-fast: false
       matrix:
         part: [brain, memory, look, traps, server, page]
     name: ${{ matrix.part }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 24
-      - run: npm run test:${{ matrix.part }}
+      - run: npm run test:${{ matrix.part }} 2>&1 | tee result.txt
+        shell: bash
+      - if: failure()
+        run: echo "::error::$(grep . result.txt | tail -12 | cut -c1-240 | tr '\n' '~')"
