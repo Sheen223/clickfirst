@@ -83,6 +83,7 @@ const wipe = async pc => {
 };
 
 createServer(async (q, r) => {
+  const get = q.method === 'GET' || q.method === 'HEAD'; // link previews often ask with HEAD first
   const path = q.url.split('?')[0],
     json = (code, v) => {
       r.writeHead(code, { 'content-type': 'application/json' });
@@ -102,17 +103,17 @@ createServer(async (q, r) => {
     r.writeHead(PAGES[path] ? 200 : 404, html);
     return r.end(PAGES[path] || 'Not found');
   }
-  if (q.method === 'GET' && Object.hasOwn(VIEWS, path)) {
+  if (get && Object.hasOwn(VIEWS, path)) {
     const { page, headers } = ours(VIEWS[path]);
     r.writeHead(200, headers);
     return r.end(page);
   }
   const file = path.startsWith('/files/') && path.slice(7);
-  if (q.method === 'GET' && file && Object.hasOwn(FILES, file)) {
+  if (get && file && Object.hasOwn(FILES, file)) {
     r.writeHead(200, { 'content-type': FILES[file], 'cache-control': 'max-age=600' });
     return r.end(readFileSync(here('./public/files/' + file)));
   }
-  if (q.method === 'GET' && path === '/config') return json(200, { locked: !!password, real: !!conf.real, wiped });
+  if (get && path === '/config') return json(200, { locked: !!password, real: !!conf.real, wiped });
   if (q.method !== 'POST' || (path !== '/click' && path !== '/drive')) {
     r.writeHead(404);
     return r.end();
