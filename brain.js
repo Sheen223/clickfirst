@@ -22,6 +22,8 @@ Choose one move. "fill": the page has empty boxes; give the kind of each empty b
 const STORY = `Explain to someone who is not technical what happened when another computer opened a link for them. ${PAGE_RULE}
 The facts are true and checked. Say only what they show. "story": at most 2 short sentences: what it pretended to be, then what it really wanted or did. If it asked for nothing and gave no download, write one sentence saying what the page showed, and nothing else. Never mention data, steps or facts. Do not give advice or a verdict.
 "wanted": what the person was hoping to get, as a plain web search of 2 to 6 words, such as "free video player". Leave out the name used on the page, because it may be made up.`;
+// Never send someone who was just tricked to a sign-in page.
+export const signIn = u => { const { hostname, pathname } = new URL(u); return /^(accounts?|log-?in|sign-?in|auth|sso|idp?|oauth\d*)\./i.test(hostname) || /(^|[\/_.-])(log[-_]?in|sign[-_]?in|sign[-_]?up|servicelogin|oauth\d*|sso|auth(enticate|orize)?)([\/_.-]|$)/i.test(pathname); };
 const PICK = `A person was tricked by a bad link. Choose the search result that is the official website of a well-known maker of what they wanted, one you already recognise. ${PAGE_RULE}
 "pick": the number of that result. Use -1 if you do not recognise any of them, or if they are only lists, reviews, ads or download collections. "name": the name of the product or organisation, at most 4 words.`;
 
@@ -98,7 +100,7 @@ export function makeBrain(conf, exa) {
     async real(wanted, badLink) {
       if (!exa || !wanted) return null;
       try {
-        const bad = new URL(badLink).hostname, found = (await search({ query: wanted + ' official website', excludeDomains: [bad] })).filter(x => x.host !== bad);
+        const bad = new URL(badLink).hostname, found = (await search({ query: wanted + ' official website', excludeDomains: [bad] })).filter(x => x.host !== bad && !signIn(x.url));
         const a = await ask('pick', obj({ pick: { type: 'integer' }, name: str }), PICK, { wanted, results: found.map((x, i) => ({ i, title: x.title, site: x.site })) }), hit = found[a.pick];
         return hit ? { wanted, name: tidy(a.name, 40), site: hit.site, url: hit.url } : null;
       } catch (e) { console.error(e); return null; }

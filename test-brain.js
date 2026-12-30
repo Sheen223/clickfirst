@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { makeBrain } from './brain.js';
+import { makeBrain, signIn } from './brain.js';
 import { judge } from './clicker.js';
 let reply, calls = 0, sent; console.error = () => {};
 const ai = createServer(async (q, r) => { calls++; let b = ''; for await (const c of q) b += c; sent = JSON.parse(b); r.writeHead(reply.code || 200); r.end(JSON.stringify(reply.body)); });
@@ -26,6 +26,8 @@ try {
   writeFileSync(ledger, JSON.stringify({ usd: 0 })); reply = say({ says_it_is: 'x', address_fits: 'yes', story: 's' });
   const cut = await brain.look({ ...page, text: 'party \ud83c' + '\u0000' }, 'a.example', null); assert.equal(cut.address_fits, 'yes'); assert(!/\\ud83c|\\u0000/.test(sent.input[1].content[0].text), 'broken letters are cleaned');
   // Finding the real thing
+  for (const u of ['https://accounts.google.com/v3/signin/identifier?x=1', 'https://login.live.com/', 'https://shop.example/login', 'https://a.example/users/sign_in']) assert(signIn(u), u);
+  for (const u of ['https://www.videolan.org/vlc/', 'https://www.google.com/chrome/', 'https://ideas.example/', 'https://blog.example/authors/', 'https://www.signal.org/download/']) assert(!signIn(u), u);
   writeFileSync(ledger, JSON.stringify({ usd: 0 })); let searches = 0, results;
   const shop = createServer((q, r) => { searches++; q.resume(); r.end(JSON.stringify({ results })); }); await new Promise(r => shop.listen(0, '127.0.0.1', r));
   const finder = makeBrain({ url: `http://127.0.0.1:${ai.address().port}`, cap: 0.01, ledger }, { url: `http://127.0.0.1:${shop.address().port}`, cap: 4, ledger: join(dir, 'exa.json') });
