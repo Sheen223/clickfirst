@@ -6,9 +6,9 @@ Someone sends you a link and you're not sure about it. Paste it here, and a diff
 
 Built for Fly.io Hack-mas 2026. Live at https://clickfirst-web-cakpa.sprites.app (practice links are open to everyone, real links need a password).
 
-[![Watch the demo: a nervous computer poking a suspicious parcel](docs/video.jpg)](https://github.com/Sheen223/clickfirst/blob/main/docs/demo.mp4)
+[![Watch the demo: a nervous computer poking a suspicious parcel](docs/video.jpg)](https://x.com/sheencoding/status/2138331404719054858)
 
-**[Watch the demo](https://github.com/Sheen223/clickfirst/blob/main/docs/demo.mp4)** (1 minute 21 seconds, with sound and captions). It was filmed on the live site. The narrator is an AI voice.
+**[Watch the demo](https://x.com/sheencoding/status/2138331404719054858)** on X (1 minute 21 seconds, with sound and captions). It was filmed on the live site. The narrator is an AI voice.
 
 ## See it for yourself
 
